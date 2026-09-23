@@ -1,8 +1,9 @@
 """손글씨 모으기 양식(form.html)과 글자 목록(characters.md)을 만든다.
 
 실행: python3 form/make_form.py
-인터넷 연결 없이 이 폴더 안에 파일 두 개만 새로 쓴다.
+인터넷 연결 없이 이 폴더 안에 form.html, characters.md, layout.json을 새로 쓴다.
 """
+import json
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -201,4 +202,10 @@ if __name__ == "__main__":
     check()
     (HERE / "form.html").write_text(build_html(), encoding="utf-8")
     (HERE / "characters.md").write_text(build_md(), encoding="utf-8")
+    # 2단계 글자 자르기 화면이 칸 위치를 알 수 있도록 배치 정보를 남긴다
+    layout = {"page_w": PAGE_W, "page_h": PAGE_H, "cols": COLS, "rows": ROWS,
+              "cell": CELL, "grid_x": GRID_X, "grid_y": GRID_Y,
+              "mark": MARK, "mark_gap": MARK_GAP, "chars": "".join(CHARS)}
+    (HERE / "layout.json").write_text(
+        json.dumps(layout, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(CHARS)}칸, {-(-len(CHARS) // PER_PAGE)}장 생성")
