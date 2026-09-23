@@ -8,7 +8,8 @@
 - [ ] 2단계: 양식 사진을 올리면 글자가 한 칸씩 잘려 나오게 하기
 
 ## 1단계 결과물
-- `form/form.html`: 브라우저에서 열고 Ctrl+P로 인쇄하는 A4 양식 9장
+- `form/form.pdf`: 바로 인쇄하는 A4 양식 9장 (휴대폰에서도 열림)
+- `form/form.html`: 같은 양식의 웹 페이지 버전. 칸 안 글자 표시 방식을 바꿀 수 있다
 - `form/characters.md`: 장별로 들어간 글자 목록과 기준 시(윤동주 「서시」)
 - `form/make_form.py`: 위 두 파일을 만드는 프로그램. 글자를 바꾸면 `python3 form/make_form.py`로 다시 만든다
 
