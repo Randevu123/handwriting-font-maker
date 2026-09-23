@@ -1,12 +1,17 @@
 # 자취 데스크톱 프로그램 설치 파일 만들기
 # - v로 시작하는 태그(예: v1.0.0)를 올리면 윈도우 설치 파일과 맥 디스크 이미지를 만들어 릴리스에 올린다
-# - Actions 화면에서 직접 돌리면(workflow_dispatch) 결과물을 아티팩트로만 남긴다
+# - Actions 화면에서 직접 돌려도(workflow_dispatch) 적은 버전 이름으로 릴리스를 만든다 (태그도 함께 생긴다)
 name: 데스크톱 프로그램 만들기
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "릴리스 버전 (예: v1.0.0)"
+        required: true
+        default: "v1.0.0"
 
 permissions:
   contents: write
@@ -48,11 +53,12 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
       - name: 릴리스에 올리기
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.files }}
-          name: 자취 ${{ github.ref_name }}
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: 자취 ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
           body: |
             손글씨로 나만의 글꼴을 만드는 프로그램 '자취'입니다. AI 모델이 들어 있어서 따로 받을 파일이 없습니다.
 
