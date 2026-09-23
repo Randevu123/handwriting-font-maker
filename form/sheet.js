@@ -25,6 +25,9 @@ function sheetSvg(L, pageNo, total, active, title) {
     o.push(`<g class="cell" data-i="${i}" data-on="${on ? 1 : 0}">`);
     if (on) {
       o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"/>`);
+      // 가운데를 알려 주는 옅은 점선 십자 (사진에서는 종이 바탕과 함께 지워진다)
+      const cx = x + L.cell / 2, cy = y + L.cell / 2, e = 2;
+      o.push(`<path class="cross" d="M${cx} ${y + e}V${y + L.cell - e}M${x + e} ${cy}H${x + L.cell - e}" stroke="#d6d6d6" stroke-width="0.25" stroke-dasharray="1 1"/>`);
       o.push(`<text class="label" x="${x + 1}" y="${y + 3.6}" font-size="3" fill="#c4c4c4">${sheetEsc(ch)}</text>`);
     } else {
       // 쓰지 않는 칸: 아주 옅은 빗금 (사진에서는 종이 바탕으로 지워진다)
