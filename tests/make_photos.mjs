@@ -62,6 +62,9 @@ const sheets = await fill(sheetDocument(L, null, "손글씨 모으기 양식"), 
 const active = new Set(REWRITE.map((c) => CHARS.indexOf(c)));
 const rw = await fill(sheetDocument(L, active, `다시 쓰기 종이 (${REWRITE.length}자)`), [], 555, "rewrite");
 const sheet = sheets[1];
+// 예전 양식(속이 꽉 찬 검은 네모 모서리)도 계속 읽혀야 한다
+const legacyHtml = sheetDocument(L, null, "손글씨 모으기 양식").replace(/z M[^"]*z" fill="#000" fill-rule="evenodd"/g, 'z" fill="#000"');
+const legacy = await fill(legacyHtml, BLANK, 97, "legacy");
 
 // 사진처럼 만들기: 바닥 위에 종이를 놓고 기울이고, 한쪽을 어둡게
 const photo = await browser.newPage({ viewport: { width: 1500, height: 2000 } });
@@ -97,6 +100,7 @@ const cases = {
   "p2-tilted": [sheets[2], { ...base, bg: "#404a52", w: 1200, tf: "rotateX(-9deg) rotate(7deg)", shade: "linear-gradient(60deg, rgba(0,0,0,.2), rgba(0,0,0,0) 50%)" }],
   "p3-tilted": [sheets[3], { ...base, w: 1180, tf: "rotateY(9deg) rotate(-6deg)" }],
   // 4장: 영문(선택)만 있는 마지막 장
+  "legacy-p1": [legacy[1], { ...base, bg: "#5b4b3c", w: 1200, tf: "rotateX(10deg) rotate(-6deg)" }],
   "p4-tilted": [sheets[4], { ...base, bg: "#5b4b3c", w: 1200, tf: "rotateX(7deg) rotate(5deg)" }],
 };
 // 다시 쓰기 종이: 담은 글자가 있는 장만 나온다

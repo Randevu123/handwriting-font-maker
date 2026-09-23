@@ -15,7 +15,7 @@ const REWRITE = ["가", "날", "씨", "좋", "0", "?"].map((c) => CHARS.indexOf(
 const local = (list, pg) => list.filter((i) => Math.floor(i / PER) === pg - 1).map((i) => i % PER).sort((x, y) => x - y).join(",");
 const RW_PAGES = [...new Set(REWRITE.map((i) => Math.floor(i / PER) + 1))].sort();
 const CASES = [...["p1-straight", "p1-tilted", "p1-upside", "p1-lightbg", "hard-blur", "hard-dark", "hard-steep",
-  "hard-warm", "hard-sideways", "hard-bigphoto", "hard-lowjpeg"].map((n) => [n, 1]), ["p2-tilted", 2], ["p3-tilted", 3], ["p4-tilted", 4]];
+  "hard-warm", "hard-sideways", "hard-bigphoto", "hard-lowjpeg"].map((n) => [n, 1]), ["p2-tilted", 2], ["p3-tilted", 3], ["p4-tilted", 4], ["legacy-p1", 1]];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ viewport: { width: 820, height: 1200 } });

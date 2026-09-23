@@ -59,6 +59,8 @@ function findBlobs(img) {
   }
   const seen = new Uint8Array(w * h), stack = new Int32Array(w * h), blobs = [];
   const minDim = Math.min(w, h), minA = (minDim * 0.015) ** 2, maxA = (minDim * 0.15) ** 2;
+  // 줄마다 덩어리의 왼쪽 끝과 오른쪽 끝 (가운데 구멍까지 채운 넓이를 재려고)
+  const rowL = new Int32Array(h).fill(w), rowR = new Int32Array(h).fill(-1);
   for (let s = 0; s < w * h; s++) {
     if (!dark[s] || seen[s]) continue;
     let n = 0, sp = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0, edge = false;
@@ -66,6 +68,7 @@ function findBlobs(img) {
     while (sp) {
       const p = stack[--sp], x = p % w, y = (p - x) / w;
       n++; sx += x; sy += y;
+      if (x < rowL[y]) rowL[y] = x; if (x > rowR[y]) rowR[y] = x;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
       if (x > 0 && dark[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack[sp++] = p - 1; }
@@ -73,9 +76,14 @@ function findBlobs(img) {
       if (y > 0 && dark[p - w] && !seen[p - w]) { seen[p - w] = 1; stack[sp++] = p - w; }
       if (y < h - 1 && dark[p + w] && !seen[p + w]) { seen[p + w] = 1; stack[sp++] = p + w; }
     }
-    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, fill = n / (bw * bh), asp = bw / bh;
-    if (!edge && n >= minA && n <= maxA && asp > 0.5 && asp < 2 && fill > 0.55) {
-      blobs.push({ x: sx / n, y: sy / n, n });
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, asp = bw / bh;
+    // 모서리 표시: 꽉 찬 검은 네모(예전 양식) 또는 QR 코드 모서리(두꺼운 테두리 + 가운데 네모).
+    // 구멍까지 채운 모양이 네모에 가깝고(기울어도 상자의 55% 이상), 그 안의 60% 이상이 잉크여야 한다
+    let solid = 0;
+    for (let y = y0; y <= y1; y++) { if (rowR[y] >= rowL[y]) solid += rowR[y] - rowL[y] + 1; rowL[y] = w; rowR[y] = -1; }
+    const shape = solid / (bw * bh), ink = n / solid;
+    if (!edge && n >= minA && solid <= maxA * 1.5 && asp > 0.5 && asp < 2 && shape > 0.55 && ink > 0.6) {
+      blobs.push({ x: sx / n, y: sy / n, n: solid });
     }
   }
   return blobs;

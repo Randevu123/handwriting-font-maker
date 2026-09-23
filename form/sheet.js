@@ -12,7 +12,13 @@ function sheetSvg(L, pageNo, total, active, title) {
     `<rect width="${L.page_w}" height="${L.page_h}" fill="#fff"/>`];
   // 모서리 표시: 사진에서 종이 위치를 찾는 기준
   const g = L.mark_gap, m = L.mark, fx = L.page_w - g - m, fy = L.page_h - g - m;
-  for (const [x, y] of [[g, g], [fx, g], [g, fy], [fx, fy]]) o.push(`<rect x="${x}" y="${y}" width="${m}" height="${m}" fill="#000"/>`);
+  // QR 코드 모서리처럼: 두꺼운 검은 테두리 + 흰 띠 + 가운데 검은 네모.
+  // 테두리가 네모 넓이의 70%쯤을 채워 흐린 사진에서도 "속이 찬 검은 네모"로 찾힌다 (cut.js findBlobs, checkQuad)
+  const ring = m * 0.22, core = m * 0.36;
+  for (const [x, y] of [[g, g], [fx, g], [g, fy], [fx, fy]]) {
+    o.push(`<path d="M${x} ${y}h${m}v${m}h${-m}z M${x + ring} ${y + ring}v${m - 2 * ring}h${m - 2 * ring}v${-(m - 2 * ring)}z" fill="#000" fill-rule="evenodd"/>`);
+    o.push(`<rect x="${x + (m - core) / 2}" y="${y + (m - core) / 2}" width="${core}" height="${core}" fill="#000"/>`);
+  }
   // 머리글은 왼쪽 위 검은 네모에서 떨어뜨린다 (닿으면 사진에서 네모 모양이 무너진다)
   const hx = Math.max(L.grid_x, g + m + 4);
   // 로고(흑백)와 제목. 사진에서 위아래를 가릴 때 이 자리(세로 19~27mm)가 어두운 쪽을 위로 본다 (cut.js titleDarkness)
