@@ -238,6 +238,10 @@
         <div id="ai-fixed-row" hidden><span class="hint">고친 AI 글자 (눌러서 다시 고치기)</span><div class="chips" id="ai-fixed"></div></div>
       </div>
       <ul class="pages" id="pages" aria-label="장별 모인 글자"></ul>
+      <div class="row" style="margin-top:12px">
+        <button class="btn small quiet" id="center-all" type="button">모인 글자 모두 가운데로 옮기기</button>
+        <span class="hint" id="center-msg" role="status">예전에 모은 글자를 칸 가운데로 옮깁니다. 크기는 그대로이고, 손으로 고친 글자는 옮기지 않습니다.</span>
+      </div>
       <div class="notice" id="choice-box" hidden style="margin-top:14px">
         <span>같은 글자를 두 번 이상 모은 것이 있습니다. 후보를 나란히 보고 마음에 드는 글씨를 골라 주세요. 하나를 고르면 다음 글자로 넘어갑니다.</span>
         <button class="btn small" id="go-choice" type="button">차례로 고르기</button>
@@ -296,6 +300,7 @@
         <button class="btn small quiet" id="ed-up" type="button" aria-label="위로 한 칸">↑</button>
         <button class="btn small quiet" id="ed-down" type="button" aria-label="아래로 한 칸">↓</button>
         <button class="btn small quiet" id="ed-right" type="button" aria-label="오른쪽으로 한 칸">→</button>
+        <button class="btn small quiet" id="ed-center" type="button">가운데로</button>
       </div>
       <p class="hint" id="ed-note" role="status" style="margin:0"></p>
       <div class="row">

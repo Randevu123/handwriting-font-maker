@@ -12,6 +12,13 @@ const INSET = 0.9;                  // 칸 테두리선을 피하려고 안쪽�
 // 칸 왼쪽 위 안내 글자가 찍힌 구역(칸 안쪽 기준 mm). 이 안에만 있는 잉크 덩어리는 안내 글자로 보고 지운다
 const LABEL_ZONE = { w: 5.4, h: 4.6 };
 const GLYPH = 160;                  // 잘라 낸 글자 그림 한 변(픽셀). 칸이 작아도 사진 원본에서 이 크기로 뜬다
+// 글씨 크기는 예전과 같게: 칸 안쪽(18 - 2×0.9 = 16.2mm)이 GLYPH 픽셀
+const GPX = GLYPH / (L.cell - 2 * INSET);
+// 칸 선을 넘어간 획 끝도 살리려고 칸 둘레로 이만큼(mm) 더 떠 온다
+const MARGIN = 4.5;
+const WIN = Math.round((L.cell + 2 * MARGIN) * GPX);
+// 인쇄된 칸 선(0.3mm)과 사진의 어긋남을 감안해 선 둘레로 이만큼(mm)은 선으로 본다
+const LINE_BAND = 0.55;
 
 
 // ---------- 사진 읽기 ----------
@@ -220,64 +227,153 @@ function cellBox(i) {
   return { x, y, s: Math.round((L.cell - 2 * INSET) * PX) };
 }
 
-// 칸 하나를 사진 원본에서 GLYPH×GLYPH 크기로 떠 온다 (map: 종이 mm → 사진 픽셀)
+// 칸 하나와 그 둘레(MARGIN)를 사진 원본에서 WIN×WIN 크기로 떠 온다 (map: 종이 mm → 사진 픽셀)
 function sampleCell(src, map, i) {
-  const r = Math.floor(i / L.cols), c = i % L.cols, s = GLYPH, inner = L.cell - 2 * INSET;
-  const x0 = L.grid_x + c * L.cell + INSET, y0 = L.grid_y + r * L.cell + INSET, v = new Uint8Array(s * s);
+  const r = Math.floor(i / L.cols), c = i % L.cols, s = WIN;
+  const x0 = L.grid_x + c * L.cell - MARGIN, y0 = L.grid_y + r * L.cell - MARGIN, v = new Uint8Array(s * s);
   for (let y = 0; y < s; y++) {
-    const ym = y0 + ((y + 0.5) / s) * inner;
-    for (let x = 0; x < s; x++) { const [u, w] = map(x0 + ((x + 0.5) / s) * inner, ym); v[y * s + x] = sample(src, u, w); }
+    const ym = y0 + (y + 0.5) / GPX;
+    for (let x = 0; x < s; x++) { const [u, w] = map(x0 + (x + 0.5) / GPX, ym); v[y * s + x] = sample(src, u, w); }
   }
   return v;
 }
 
-// 떠 온 칸에서 종이 바탕과 회색 안내 글자를 지우고 글씨만 남긴다
+// 떠 온 칸에서 종이 바탕, 칸 선, 회색 안내 글자, 옆 칸 글씨를 지우고
+// 이 칸의 글씨만 남겨 GLYPH×GLYPH 그림 한가운데에 둔다 (크기는 그대로)
 function cutRaw(v, thr) {
-  const s = GLYPH, n = s * s, hist = new Uint32Array(256);
+  const W = WIN, n = W * W, hist = new Uint32Array(256);
   for (let i = 0; i < n; i++) hist[v[i]]++;
   let acc = 0, paper = 255;
   for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc >= n * 0.9) { paper = Math.max(t, 60); break; } }
   const hi = paper * thr, lo = paper * (thr - 0.25), a = new Float32Array(n);
   for (let i = 0; i < n; i++) a[i] = Math.min(1, Math.max(0, (hi - v[i]) / (hi - lo)));
 
-  // 먼지 같은 작은 점과, 칸 가장자리에 걸린 테두리선 조각은 지운다
+  // 칸 선 자리: 칸 네 변 (떠 온 그림 기준 MARGIN, MARGIN + 칸 한 변)
+  const m0 = MARGIN * GPX, m1 = (MARGIN + L.cell) * GPX, band = LINE_BAND * GPX;
+  const onV = (x) => Math.abs(x + 0.5 - m0) <= band || Math.abs(x + 0.5 - m1) <= band;
+  const inCell = (x, y) => x + 0.5 >= m0 && x + 0.5 <= m1 && y + 0.5 >= m0 && y + 0.5 <= m1;
+  const isBand = new Uint8Array(n);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) if (onV(x) || onV(y)) isBand[y * W + x] = 1;
+
+  // 선 자리를 뺀 잉크를 덩어리로 묶어, 이 칸 것만 남긴다
   const keep = new Uint8Array(n), seen = new Uint8Array(n), stack = new Int32Array(n), list = new Int32Array(n);
+  const comp = new Int32Array(n).fill(-1), comps = [];
+  const labelW = m0 + LABEL_ZONE.w * GPX, labelH = m0 + LABEL_ZONE.h * GPX;
   for (let s0 = 0; s0 < n; s0++) {
-    if (a[s0] <= 0.3 || seen[s0]) continue;
-    let sp = 0, cnt = 0, x0 = s, y0 = s, x1 = 0, y1 = 0, edge = false;
+    if (a[s0] <= 0.3 || seen[s0] || isBand[s0]) continue;
+    let sp = 0, cnt = 0, inside = 0, x0 = W, y0 = W, x1 = 0, y1 = 0, edge = false;
     stack[sp++] = s0; seen[s0] = 1;
     while (sp) {
-      const p = stack[--sp], x = p % s, y = (p - x) / s;
+      const p = stack[--sp], x = p % W, y = (p - x) / W;
       list[cnt++] = p;
+      if (inCell(x, y)) inside++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      if (x === 0 || y === 0 || x === s - 1 || y === s - 1) edge = true;
+      if (x === 0 || y === 0 || x === W - 1 || y === W - 1) edge = true;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= s || ny >= s) continue;
-        const q = ny * s + nx;
-        if (a[q] > 0.3 && !seen[q]) { seen[q] = 1; stack[sp++] = q; }
+        if (nx < 0 || ny < 0 || nx >= W || ny >= W) continue;
+        const q = ny * W + nx;
+        if (a[q] > 0.3 && !seen[q] && !isBand[q]) { seen[q] = 1; stack[sp++] = q; }
       }
     }
-    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-    const line = edge && ((bw > s * 0.6 && bh < s * 0.08) || (bh > s * 0.6 && bw < s * 0.08));
-    // 왼쪽 위 안내 글자 구역 안에만 있는 덩어리 (칸 안쪽 0부터 INSET만큼 들어와 잘랐으므로 그만큼 뺀다)
-    const pxmm = s / (L.cell - 2 * INSET);
-    const label = x1 < (LABEL_ZONE.w - INSET) * pxmm && y1 < (LABEL_ZONE.h - INSET) * pxmm;
-    if (cnt >= 6 && !line && !label) for (let t = 0; t < cnt; t++) keep[list[t]] = 1;
+    // 칸 왼쪽 위 안내 글자 구역 안에만 있는 덩어리
+    const label = x0 >= m0 - band && y0 >= m0 - band && x1 < labelW && y1 < labelH;
+    const id = comps.length;
+    comps.push({ cnt, inside, edge, ok: cnt >= 6 && !label, up: id });
+    for (let t = 0; t < cnt; t++) comp[list[t]] = id;
   }
-  let ink = 0;
-  for (let i = 0; i < n; i++) {
-    if (keep[i]) { ink += a[i]; continue; }
-    if (a[i] === 0) continue;
-    const x = i % s, y = (i - x) / s;
-    let near = false;
-    for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const nx = x + dx, ny = y + dy;
-      if (nx >= 0 && ny >= 0 && nx < s && ny < s && keep[ny * s + nx]) { near = true; break; }
+  // 칸 선을 사이에 두고 마주 보는 덩어리는 선에 끊긴 한 획이므로 한 묶음으로 본다
+  const root = (i) => { while (comps[i].up !== i) i = comps[i].up = comps[comps[i].up].up; return i; };
+  const reach = Math.ceil(band) + 2;
+  const idAt = (x, y) => (x >= 0 && y >= 0 && x < W && y < W ? comp[y * W + x] : -1);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    if (!isBand[y * W + x] || a[y * W + x] <= 0.3) continue;
+    const pairs = [];
+    if (onV(x)) { let l = -1, r = -1; for (let k = 1; k <= reach * 2; k++) { if (l < 0) l = idAt(x - k, y); if (r < 0) r = idAt(x + k, y); } pairs.push([l, r]); }
+    if (onV(y)) { let u = -1, b = -1; for (let k = 1; k <= reach * 2; k++) { if (u < 0) u = idAt(x, y - k); if (b < 0) b = idAt(x, y + k); } pairs.push([u, b]); }
+    for (const [p, q] of pairs) if (p >= 0 && q >= 0 && comps[p].ok && comps[q].ok) comps[root(p)].up = root(q);
+  }
+  // 묶음마다: 대부분이 칸 안에 있어야 이 칸 글씨. 떠 온 그림 끝에 닿은 묶음(옆 칸에서 넘어온 것)은 더 엄격하게
+  const group = new Map();
+  comps.forEach((c, i) => {
+    if (!c.ok) return;
+    const r = root(i), g = group.get(r) || { cnt: 0, inside: 0, edge: false };
+    g.cnt += c.cnt; g.inside += c.inside; g.edge = g.edge || c.edge;
+    group.set(r, g);
+  });
+  const mine = comps.map((c, i) => { if (!c.ok) return false; const g = group.get(root(i)); return g.inside / g.cnt >= (g.edge ? 0.8 : 0.5); });
+  for (let i = 0; i < n; i++) if (comp[i] >= 0 && mine[comp[i]]) keep[i] = 1;
+  // 칸 선을 가로지르는 획: 선 양쪽에 남긴 잉크가 있으면 선 자리도 이어 준다
+  const bandPx = Math.ceil(band) + 1;
+  const kept = (x, y) => x >= 0 && y >= 0 && x < W && y < W && keep[y * W + x] && !isBand[y * W + x];
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (!isBand[i] || a[i] <= 0.3) continue;
+    let bridge = false;
+    for (let d = -1; d <= 1 && !bridge; d++) {
+      let l = false, r = false, u = false, b = false;
+      for (let k = 1; k <= 2 * bandPx; k++) {
+        l = l || kept(x - k, y + d); r = r || kept(x + k, y + d);
+        u = u || kept(x + d, y - k); b = b || kept(x + d, y + k);
+      }
+      if ((onV(x) && l && r) || (onV(y) && u && b)) bridge = true;
     }
-    if (near && a[i] <= 0.3) ink += a[i]; else a[i] = 0;
+    if (bridge) keep[i] = 1;
   }
-  return { a, s, empty: ink < n * 0.0015 };
+  // 남긴 덩어리 가장자리의 옅은 잉크는 살리고, 나머지는 지운다
+  let ink = 0, bx0 = W, by0 = W, bx1 = -1, by1 = -1;
+  for (let i = 0; i < n; i++) {
+    if (!keep[i]) {
+      if (a[i] === 0) continue;
+      const x = i % W, y = (i - x) / W;
+      let near = false;
+      for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < W && keep[ny * W + nx]) { near = true; break; }
+      }
+      if (!(near && a[i] <= 0.3)) { a[i] = 0; continue; }
+    }
+    ink += a[i];
+    if (a[i] > 0.1) { const x = i % W, y = (i - x) / W; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+  }
+  return placeCentered(a, W, bx0, by0, bx1, by1, ink < GLYPH * GLYPH * 0.0015);
+}
+
+// 잉크 상자의 가운데를 GLYPH×GLYPH 그림의 가운데에 둔다. 크기는 그대로, 넘칠 때만 줄인다
+function placeCentered(a, W, x0, y0, x1, y1, empty) {
+  const s = GLYPH, out = new Float32Array(s * s);
+  if (x1 < 0) return { a: out, s, empty: true };
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, room = s - 4;
+  const k = Math.min(1, room / bw, room / bh);
+  const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+  if (k === 1) {
+    const ox = Math.round(cx - s / 2), oy = Math.round(cy - s / 2);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const sx = x + ox, sy = y + oy;
+      if (sx >= 0 && sy >= 0 && sx < W && sy < W) out[y * s + x] = a[sy * W + sx];
+    }
+  } else {
+    // 넘치는 큰 글씨: 칸 하나에 들어가게 줄인다 (여러 원본 픽셀의 평균)
+    const step = 1 / k, sub = Math.ceil(step);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      let sum = 0, cnt = 0;
+      for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++) {
+        const sx = Math.floor(cx + (x - s / 2) * step + (i + 0.5) * step / sub), sy = Math.floor(cy + (y - s / 2) * step + (j + 0.5) * step / sub);
+        if (sx >= 0 && sy >= 0 && sx < W && sy < W) sum += a[sy * W + sx];
+        cnt++;
+      }
+      out[y * s + x] = sum / cnt;
+    }
+  }
+  return { a: out, s, empty };
+}
+
+// 이미 모은 글자(투명 바탕 그림)를 가운데로: 잉크 상자의 가운데를 그림 가운데에 맞춘 옮김 칸 수
+function centerOffset(alpha, s) {
+  let x0 = s, y0 = s, x1 = -1, y1 = -1;
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (alpha[y * s + x] > 0.1) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  return [Math.round(s / 2 - (x0 + x1 + 1) / 2), Math.round(s / 2 - (y0 + y1 + 1) / 2)];
 }
 
 function glyphCanvas(cell) {

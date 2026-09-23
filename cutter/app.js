@@ -100,7 +100,7 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^=
 const pngOrNull = (v) => (typeof v === "string" && v.startsWith("data:image/png") ? v : null);
 function buildBackup() {
   const glyphs = [];
-  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}) });
+  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}), ...(g.centered ? { centered: true } : {}) });
   for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true, ...(g.orig ? { orig: g.orig } : {}) });
   return { format: BACKUP_FORMAT, version: 1, createdAt: new Date().toISOString(), totalChars: CHARS.length, glyphs };
 }
@@ -168,7 +168,7 @@ async function loadBackup(file) {
     await tx(["glyphs", "picks"], "readwrite", (g, p) => {
       for (const it of fresh) {
         const orig = pngOrNull(it.orig);
-        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig } : {}) });
+        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig, centered: it.centered === true } : {}) });
         r.onsuccess = () => {
           ids.push(r.result);
           // 후보가 하나뿐이면 그것을, 여럿이면 백업에서 고른 것만 쓴다 (안 고른 글자는 계속 '고를 글자')
@@ -756,6 +756,35 @@ async function clearAI(btn) {
   renderAll();
 }
 
+// ================= 이미 모은 글자를 가운데로 =================
+// 직접 쓴 글자(후보 모두)의 잉크 상자 가운데를 그림 가운데로 옮긴다. 크기는 그대로.
+// 손으로 고친 글자는 그대로 두고, 옮긴 글자는 '처음 자른 모양으로'로 되돌릴 수 있다.
+async function centerAll(btn) {
+  if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "모든 글자를 옮길까요? 한 번 더 누르기"; return; }
+  btn.dataset.armed = ""; btn.disabled = true;
+  const msg = $("center-msg");
+  const all = [...col.byChar.values()].flat();
+  const out = [];
+  let skipped = 0, done = 0;
+  for (const g of all) {
+    done++;
+    if (done % 40 === 0) { msg.textContent = `가운데로 옮기는 중입니다… ${done}/${all.length}`; await new Promise((r) => setTimeout(r)); }
+    if (g.orig && !g.centered) { skipped++; continue; }
+    const al = await glyphAlpha(g.png), off = centerOffset(al.a, al.s);
+    if (!off || (!off[0] && !off[1])) continue;
+    const img = new Image(); img.src = g.png; await img.decode();
+    const c = document.createElement("canvas"); c.width = c.height = al.s;
+    c.getContext("2d").drawImage(img, off[0], off[1]);
+    out.push({ ...g, png: c.toDataURL("image/png"), orig: g.orig || g.png, centered: true });
+  }
+  if (out.length) await tx("glyphs", "readwrite", (st) => { for (const r of out) st.put(r); });
+  await loadCollection();
+  renderAll();
+  btn.disabled = false; btn.textContent = "모인 글자 모두 가운데로 옮기기";
+  msg.textContent = `${out.length}개를 가운데로 옮겼습니다.${skipped ? ` 손으로 고친 ${skipped}개는 그대로 두었습니다.` : ""}${all.length - out.length - skipped ? ` ${all.length - out.length - skipped}개는 이미 가운데에 있었습니다.` : ""}`;
+  document.body.dataset.centered = String(out.length);
+}
+
 // ================= AI로 나머지 한글 만들기 (이 컴퓨터 안에서, ai.js) =================
 const aiRun = { stopper: null };
 // 본보기: 직접 쓴 한글(고른 후보). 만들지 않을 글자: 직접 쓴 글자, 손으로 고친 AI 글자
@@ -918,6 +947,12 @@ function edShift(base, dx, dy) {
   ctx.clearRect(0, 0, ed.data.width, ed.data.height);
   ctx.putImageData(base, dx, dy);
 }
+function edCenter() {
+  const c = ed.data, d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, al = new Float32Array(c.width * c.height);
+  for (let i = 0; i < al.length; i++) al[i] = d[i * 4 + 3] / 255;
+  const off = centerOffset(al, c.width);
+  if (off && (off[0] || off[1])) edNudge(off[0], off[1]);
+}
 function edNudge(dx, dy) {
   const c = ed.data;
   edShift(c.getContext("2d").getImageData(0, 0, c.width, c.height), dx, dy);
@@ -1023,7 +1058,7 @@ function edZoom(dir, fx = 0.5, fy = 0.5) {
 }
 async function saveEdit() {
   const png = ed.data.toDataURL("image/png");
-  const rec = { ...ed.g, png, orig: ed.g.orig || ed.g.png };
+  const rec = { ...ed.g, png, orig: ed.g.orig || ed.g.png, centered: false };
   await tx("glyphs", "readwrite", (g) => g.put(rec));
   await loadCollection();
   closeEditor();
@@ -1090,6 +1125,7 @@ $("detail-rewrite").addEventListener("click", () => {
   setRewrite(l.includes(detailChar) ? l.filter((c) => c !== detailChar) : [...l, detailChar]);
 });
 for (const t of ED_TOOLS) $("ed-" + t).addEventListener("click", () => { setTool(t); edView(); });
+$("ed-center").addEventListener("click", edCenter);
 for (const [id, dx, dy] of [["left", -1, 0], ["right", 1, 0], ["up", 0, -1], ["down", 0, 1]]) $("ed-" + id).addEventListener("click", () => edNudge(dx, dy));
 $("ed-size").addEventListener("input", () => { showEdSize(); edView(); });
 $("ed-onion").addEventListener("change", edView);
@@ -1125,6 +1161,7 @@ $("ai-model-file").addEventListener("change", async (e) => {
 });
 $("ai-model-clear").addEventListener("click", async () => { await aiModelClear(); aiMsg("모델 파일을 지웠습니다."); renderAIPanel(); });
 $("ai-run").addEventListener("click", startAI);
+$("center-all").addEventListener("click", (e) => centerAll(e.currentTarget));
 $("ai-stop").addEventListener("click", () => {
   const st = aiRun.stopper;
   if (!st) return;
