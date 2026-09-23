@@ -91,7 +91,10 @@
   .stat.left b { color: var(--muted); }
   .stat.choice b { color: var(--warn); }
   .track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 14px; }
-  #bar { height: 100%; width: 0; background: var(--ok); }
+  #bar, #ai-bar { height: 100%; width: 0; background: var(--ok); }
+  #ai-msg { font-variant-numeric: tabular-nums; }
+  #ai-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
+  #ai-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
   #bar-label { font-size: 14px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
   .pages { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
   .pages li { white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; font-size: 14px; padding: 6px 8px; border-radius: 6px;
@@ -237,6 +240,27 @@
         <span>같은 글자를 두 번 이상 모은 것이 있습니다. 후보를 나란히 보고 마음에 드는 글씨를 골라 주세요. 하나를 고르면 다음 글자로 넘어갑니다.</span>
         <button class="btn small" id="go-choice" type="button">차례로 고르기</button>
       </div>
+    </section>
+
+    <section class="panel stack" id="ai-panel">
+      <h2 style="margin:0">나머지 한글 AI로 만들기</h2>
+      <p class="hint" style="margin:0">직접 쓴 글씨를 본보기로, 쓰지 않은 한글(최대 약 1만 1천 자)을 <b>이 컴퓨터 안에서</b> 만듭니다. 손글씨는 밖으로 나가지 않습니다. 컴퓨터의 크롬이나 엣지에서 쓰세요.</p>
+      <div class="row">
+        <span id="ai-model-state">AI 모델 파일이 아직 없습니다.</span>
+      </div>
+      <div class="row">
+        <label class="btn small quiet file-btn">모델 파일 고르기 (handwriting-ai-model.bin, 처음 한 번만)
+          <input id="ai-model-file" class="file-input" type="file" accept=".bin">
+        </label>
+        <button class="btn small quiet" id="ai-model-clear" type="button" hidden>모델 파일 지우기</button>
+      </div>
+      <p class="hint" id="ai-plan" style="margin:0"></p>
+      <div class="row">
+        <button class="btn" id="ai-run" type="button" disabled>AI 글자 만들기 시작</button>
+        <button class="btn quiet" id="ai-stop" type="button" hidden>멈추기</button>
+      </div>
+      <div class="track" id="ai-track" hidden aria-hidden="true"><div id="ai-bar"></div></div>
+      <p id="ai-msg" role="status" style="margin:0"></p>
     </section>
 
     <section class="panel" id="detail" hidden>
@@ -442,6 +466,9 @@
 </script>
 <script>
 /*FONT_JS*/
+</script>
+<script>
+/*AI_JS*/
 </script>
 <script>
 /*APP_JS*/

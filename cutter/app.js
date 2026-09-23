@@ -756,6 +756,66 @@ async function clearAI(btn) {
   renderAll();
 }
 
+// ================= AI로 나머지 한글 만들기 (이 컴퓨터 안에서, ai.js) =================
+const aiRun = { stopper: null };
+// 본보기: 직접 쓴 한글(고른 후보). 만들지 않을 글자: 직접 쓴 글자, 손으로 고친 AI 글자
+function aiInputs() {
+  const refs = CHARS.filter((c) => isHangulSyllable(c) && col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
+  const skip = new Set(col.byChar.keys());
+  for (const [c, g] of col.ai) if (g.orig) skip.add(c);
+  return { refs, skip };
+}
+const aiWorkers = () => Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+function aiMsg(text, kind) { const m = $("ai-msg"); m.textContent = text; m.dataset.kind = kind || ""; }
+let aiPanelSeq = 0;
+async function renderAIPanel() {
+  const seq = ++aiPanelSeq;
+  let rec = null;
+  try { rec = await aiModelGet(); } catch {}
+  if (seq !== aiPanelSeq) return; // 더 나중에 부른 것이 그린다
+  $("ai-model-state").textContent = rec ? `AI 모델 준비됨 (${rec.name}, ${Math.round(rec.size / 1e6)}MB). 다음부터는 고르지 않아도 됩니다.` : "AI 모델 파일이 아직 없습니다. 처음 한 번만 골라 주세요.";
+  $("ai-model-clear").hidden = !rec;
+  const { refs, skip } = aiInputs(), plan = aiPlan(refs.map((r) => r.char), skip);
+  const fixed = [...col.ai.values()].filter((g) => g.orig).length;
+  $("ai-plan").textContent = !refs.length ? "직접 쓴 한글이 아직 없습니다. 양식을 먼저 채워 주세요."
+    : `본보기 ${refs.length}자로 ${plan.targets.length.toLocaleString("ko-KR")}자를 만들 수 있습니다.` +
+      (plan.lack.length ? ` 아직 없는 조각(${plan.lack.join(" ")})이 들어간 글자는 만들 수 없습니다.` : "") +
+      (col.ai.size ? ` 지금 있는 AI 글자는 새로 만든 것으로 바뀝니다${fixed ? ` (손으로 고친 ${fixed}자는 그대로)` : ""}.` : "") +
+      ` 일꾼 ${aiWorkers()}개로 만듭니다 (보통 컴퓨터에서 15~40분).`;
+  $("ai-run").disabled = !rec || !plan.targets.length || !!aiRun.stopper;
+}
+async function startAI() {
+  const { refs, skip } = aiInputs();
+  const old = new Map(col.ai);
+  const stopper = (aiRun.stopper = {});
+  $("ai-run").disabled = true; $("ai-stop").hidden = false; $("ai-track").hidden = false; $("ai-model-file").disabled = true;
+  document.body.dataset.aiState = "running";
+  aiMsg("시작합니다. 이 탭은 닫지 말고 열어 두세요.");
+  const save = async (batch) => {
+    const now = Date.now();
+    await tx("glyphs", "readwrite", (g) => {
+      for (const it of batch) {
+        const o = old.get(it.char);
+        if (o) { if (o.orig) continue; g.delete(o.id); old.delete(it.char); }
+        g.add({ char: it.char, png: it.png, page: 0, addedAt: now, ai: true });
+      }
+    });
+  };
+  let res = null, err = null;
+  try {
+    res = await aiGenerate({ refs, skip, only: window.AI_ONLY || null, workers: window.AI_WORKERS || aiWorkers(), stopper, onSave: save,
+      onStatus: (text, frac) => { aiMsg(text); $("ai-bar").style.width = `${Math.round(frac * 100)}%`; } });
+  } catch (e) { err = e; }
+  aiRun.stopper = null;
+  $("ai-stop").hidden = true; $("ai-track").hidden = true; $("ai-model-file").disabled = false;
+  await loadCollection();
+  renderAll();
+  if (err) { aiMsg(`AI 글자를 만들지 못했습니다: ${err.message}. 컴퓨터의 크롬이나 엣지에서 다시 해 보세요.`, "error"); document.body.dataset.aiState = "error"; return; }
+  aiMsg(res.stopped ? `멈췄습니다. 그때까지 만든 ${res.made.toLocaleString("ko-KR")}자는 저장했습니다.`
+    : `AI 글자 ${res.made.toLocaleString("ko-KR")}자를 만들었습니다. '미리보기·글꼴 받기'에서 파란 밑줄로 확인할 수 있습니다.`, "ok");
+  document.body.dataset.aiState = res.stopped ? "stopped" : "done";
+}
+
 // ================= 다시 쓸 글자와 종이 받기 =================
 function rewriteList() { try { return JSON.parse(localStorage.getItem("rewrite") || "[]").filter((c) => CHARS.includes(c)); } catch { return []; } }
 function setRewrite(list) {
@@ -969,7 +1029,7 @@ function showTab(name) {
   if (name === "add" && !items.length && SAMPLE.startsWith("data:")) runSample();
   if (name === "preview") refreshPreview();
 }
-function renderAll() { renderStatus(); renderBackupState(); renderRewrite(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
+function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
 
 const showThr = () => { $("thr-val").textContent = $("thr").value; };
 showThr();
@@ -1037,6 +1097,24 @@ function aiEditGo() {
   if (!editAI(ch)) msg.textContent = `"${ch}"는 AI가 만든 글자에 없습니다.`;
 }
 $("ai-edit-go").addEventListener("click", aiEditGo);
+$("ai-model-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  aiMsg("모델 파일을 넣는 중입니다…");
+  try { await aiModelSave(f); aiMsg("모델 파일을 넣었습니다. 이제 'AI 글자 만들기 시작'을 누르세요.", "ok"); }
+  catch (err) { aiMsg(`이 파일은 쓸 수 없습니다: ${err.message}. handwriting-ai-model.bin 파일을 골라 주세요.`, "error"); }
+  renderAIPanel();
+});
+$("ai-model-clear").addEventListener("click", async () => { await aiModelClear(); aiMsg("모델 파일을 지웠습니다."); renderAIPanel(); });
+$("ai-run").addEventListener("click", startAI);
+$("ai-stop").addEventListener("click", () => {
+  const st = aiRun.stopper;
+  if (!st) return;
+  aiMsg("멈추는 중입니다…");
+  st.stopped = true;
+  if (st.stop) st.stop();
+});
 $("ai-edit-char").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aiEditGo(); } });
 $("ed-canvas").addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -1101,7 +1179,7 @@ $("go-backup").addEventListener("click", () => showTab("backup"));
 (async () => {
   try { await loadCollection(); }
   catch { $("store-error").hidden = false; }
-  renderStatus(); renderBackupState(); renderRewrite();
+  renderStatus(); renderBackupState(); renderRewrite(); renderAIPanel();
   let tab = null;
   try { tab = localStorage.getItem("tab"); } catch {}
   showTab(tab || (col.byChar.size ? "status" : "add"));
