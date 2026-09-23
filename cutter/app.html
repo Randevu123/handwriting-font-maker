@@ -165,10 +165,17 @@
   .glyph.out img { opacity: .35; }
   .count-badge { font-size: 14px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); vertical-align: 2px; font-variant-numeric: tabular-nums; }
   .rw-chip { font-size: 16px; }
-  .ed-wrap { width: min(100%, 320px); aspect-ratio: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
-  #ed-canvas { width: 100%; height: 100%; touch-action: none; display: block; cursor: crosshair;
-               background-image: linear-gradient(#eef0ee 1px, transparent 1px), linear-gradient(90deg, #eef0ee 1px, transparent 1px);
-               background-size: 25% 25%; }
+  .ed-main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; min-width: 0; }
+  .ed-wrap { width: min(100%, 480px); aspect-ratio: 1; overflow: auto; background: #fff; border: 1px solid var(--line);
+             border-radius: 8px; overscroll-behavior: contain; contain: size; min-width: 0; }
+  #ed-canvas { width: 100%; height: 100%; touch-action: none; display: block; cursor: crosshair; image-rendering: pixelated; }
+  #ed-canvas[data-tool="hand"] { cursor: grab; }
+  .ed-side { display: grid; gap: 6px; }
+  .ed-minis { display: flex; gap: 10px; align-items: flex-end; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .ed-minis img { display: block; }
+  #ed-mini-l { width: 64px; height: 64px; } #ed-mini-m { width: 32px; height: 32px; } #ed-mini-s { width: 18px; height: 18px; }
+  .ed-zoom { gap: 6px; align-items: center; } #ed-zoom-val { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; }
+  @media (pointer: coarse) { .ed-keys { display: none; } }
   .ed-size { min-width: 140px; flex: 1; }
   #rw-msg[data-kind="ok"], #blank-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
   #rw-msg[data-kind="error"], #blank-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
@@ -214,8 +221,8 @@
         <button class="btn small quiet" id="ai-clear" type="button">AI 글자 모두 지우기</button></p>
       <ul class="pages" id="pages" aria-label="장별 모인 글자"></ul>
       <div class="notice" id="choice-box" hidden style="margin-top:14px">
-        <span>같은 글자를 두 번 이상 모은 것이 있습니다. 어느 글씨를 쓸지 골라 주세요.</span>
-        <button class="btn small" id="go-choice" type="button">고를 글자 보기</button>
+        <span>같은 글자를 두 번 이상 모은 것이 있습니다. 후보를 나란히 보고 마음에 드는 글씨를 골라 주세요. 하나를 고르면 다음 글자로 넘어갑니다.</span>
+        <button class="btn small" id="go-choice" type="button">차례로 고르기</button>
       </div>
     </section>
 
@@ -226,22 +233,45 @@
       </div>
       <p class="hint" id="detail-hint" style="margin-block:6px 12px"></p>
       <div class="cands" id="detail-list"></div>
-      <div class="row" style="margin-top:12px"><button class="btn small quiet" id="detail-rewrite" type="button">다시 쓸 글자에 담기</button></div>
+      <p class="hint" id="detail-left" style="margin-block:10px 0"></p>
+      <div class="row" style="margin-top:8px">
+        <button class="btn small" id="detail-next" type="button">다음 고를 글자 →</button>
+        <label class="check"><input type="checkbox" id="detail-auto" checked> 고르면 다음 글자로 넘어가기</label>
+        <button class="btn small quiet" id="detail-rewrite" type="button">다시 쓸 글자에 담기</button>
+      </div>
     </section>
 
     <section class="panel stack" id="editor" hidden>
       <h2 id="ed-title" style="margin:0">고치기</h2>
-      <p class="hint">손가락이나 마우스로 그리세요. 펜은 검은 선을 더하고, 지우개는 지웁니다.</p>
-      <div class="ed-wrap"><canvas id="ed-canvas" width="160" height="160"></canvas></div>
-      <div class="row">
-        <button class="chip" id="ed-pen" type="button" aria-pressed="true">펜</button>
+      <p class="hint">그림판처럼 한 칸(픽셀)씩 고칠 수 있습니다. 확대하면 칸이 보입니다. 확대한 뒤 화면을 옮기려면 '이동'을 고르고 끌어 주세요.</p>
+      <div class="row" role="group" aria-label="도구">
+        <button class="chip" id="ed-pencil" type="button" aria-pressed="true">연필 (칸 채우기)</button>
         <button class="chip" id="ed-eraser" type="button" aria-pressed="false">지우개</button>
-        <label class="field ed-size" for="ed-size">굵기
-          <input id="ed-size" type="range" min="2" max="16" value="6">
-        </label>
+        <button class="chip" id="ed-pen" type="button" aria-pressed="false">펜 (부드러운 선)</button>
+        <button class="chip" id="ed-hand" type="button" aria-pressed="false">이동</button>
       </div>
       <div class="row">
+        <label class="field ed-size" for="ed-size"><span>굵기: <span id="ed-size-val"></span></span>
+          <input id="ed-size" type="range" min="1" max="12" value="2">
+        </label>
+        <div class="row ed-zoom" role="group" aria-label="확대">
+          <button class="btn small quiet" id="ed-zoom-out" type="button" aria-label="축소">−</button>
+          <span id="ed-zoom-val">1배</span>
+          <button class="btn small quiet" id="ed-zoom-in" type="button" aria-label="확대">+</button>
+        </div>
+        <label class="check"><input type="checkbox" id="ed-onion"> 처음 모양 겹쳐 보기</label>
+      </div>
+      <div class="ed-main">
+        <div class="ed-wrap" id="ed-wrap"><canvas id="ed-canvas" width="320" height="320"></canvas></div>
+        <div class="ed-side" aria-label="실제 크기로 보기">
+          <p class="hint" style="margin:0">실제 크기</p>
+          <div class="ed-minis"><img id="ed-mini-l" alt=""><img id="ed-mini-m" alt=""><img id="ed-mini-s" alt=""></div>
+        </div>
+      </div>
+      <p class="hint ed-keys">키보드: Ctrl+Z 되돌리기, Ctrl+Y 다시 하기, + / − 확대, B 연필, E 지우개, P 펜, H 이동</p>
+      <div class="row">
         <button class="btn small quiet" id="ed-undo" type="button">되돌리기</button>
+        <button class="btn small quiet" id="ed-redo" type="button">다시 하기</button>
         <button class="btn small quiet" id="ed-reset" type="button" hidden>처음 자른 모양으로</button>
         <button class="btn small" id="ed-save" type="button">저장</button>
         <button class="btn small quiet" id="ed-cancel" type="button">닫기</button>
@@ -287,7 +317,7 @@
     </section>
 
     <section class="panel controls">
-      <p>양식을 한 장씩 찍은 사진을 <b>여러 장 한꺼번에</b> 고르세요. 몇 번째 장인지는 종이 오른쪽 위 번호를 보고 알아서 읽습니다.</p>
+      <p>양식을 한 장씩 찍은 사진을 <b>여러 장 한꺼번에</b> 고르세요. 몇 번째 장인지는 종이 오른쪽 위 번호를 보고 알아서 읽습니다.<br>같은 양식을 2~3번 써서 모두 올리면, 같은 글자가 후보로 쌓여 '모인 글자' 탭에서 가장 마음에 드는 글씨를 고를 수 있습니다.</p>
       <div class="row">
         <label class="btn file-btn">양식 사진 고르기 (여러 장 가능)
           <input id="file" class="file-input" type="file" accept="image/*" multiple>

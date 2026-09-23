@@ -77,6 +77,7 @@ await page.click('.cell[aria-label^="가,"]');
 await page.locator("#detail-list .cand").first().getByRole("button", { name: "고치기" }).click();
 await page.waitForSelector("#editor:not([hidden])");
 const before = await page.$eval('.cell[aria-label^="가,"] img', (i) => i.src);
+await page.waitForTimeout(800); // 편집 창으로 부드럽게 스크롤되는 동안 기다린다
 const box = await page.locator("#ed-canvas").boundingBox();
 await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.9);
 await page.mouse.down();

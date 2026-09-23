@@ -65,7 +65,8 @@ svg text { font-family: ${font}; }
 @media print { body { background: #fff; } .guide { display: none; } .page { margin: 0; box-shadow: none; break-after: page; } .page:last-child { break-after: auto; } }
 </style></head><body>
 <div class="guide"><b>${title}</b> (${list.length}장)<br>
-Ctrl + P(맥은 Command + P)로 인쇄하세요. 용지 A4, 배율 100%(실제 크기), 여백 없음. 이 안내 상자는 인쇄되지 않습니다.</div>
+Ctrl + P(맥은 Command + P)로 인쇄하세요. 용지 A4, 배율 100%(실제 크기), 여백 없음. 이 안내 상자는 인쇄되지 않습니다.<br>
+${active ? "" : "2~3부 인쇄해 여러 번 써 두면, 같은 글자 여러 개 중에서 가장 마음에 드는 글씨를 골라 쓸 수 있습니다.<br>\n"}</div>
 ${list.join("\n")}
 </body></html>`;
 }

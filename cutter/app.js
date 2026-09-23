@@ -256,6 +256,12 @@ function renderStatus() {
 
 // 글자 하나의 후보 고르기
 let detailChar = null;
+// ch 다음 순서의 고를 글자 (끝까지 가면 처음부터)
+function nextChoice(ch) {
+  const i = CHARS.indexOf(ch), n = CHARS.length;
+  for (let k = 1; k < n; k++) { const c = CHARS[(i + k) % n]; if (needsChoice(c)) return c; }
+  return null;
+}
 function openDetail(ch) {
   detailChar = ch;
   const list = col.byChar.get(ch) || [];
@@ -275,7 +281,12 @@ function openDetail(ch) {
     const isChosen = col.picks.get(ch) === g.id;
     use.textContent = isChosen ? "쓰는 중" : "이걸로 쓰기";
     use.disabled = isChosen;
-    use.addEventListener("click", async () => { await choose(ch, g.id); renderAll(); openDetail(ch); });
+    use.addEventListener("click", async () => {
+      await choose(ch, g.id); renderAll();
+      // 차례로 고르기: 고르면 바로 다음 고를 글자를 연다
+      const next = $("detail-auto").checked && nextChoice(ch);
+      openDetail(next || ch);
+    });
     const del = document.createElement("button"); del.type = "button"; del.className = "btn small quiet";
     del.textContent = "지우기";
     del.addEventListener("click", async () => {
@@ -290,6 +301,9 @@ function openDetail(ch) {
     box.append(card);
   });
   $("detail-rewrite").textContent = rewriteList().includes(ch) ? "다시 쓸 글자에서 빼기" : "다시 쓸 글자에 담기";
+  const left = CHARS.filter(needsChoice).length;
+  $("detail-next").hidden = !nextChoice(ch);
+  $("detail-left").textContent = left ? `고를 글자 ${left}자 남음 · 숫자 키 1~${Math.min(9, list.length)}로도 고를 수 있습니다` : "고를 글자를 모두 골랐습니다.";
   $("detail").hidden = false;
   $("detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
@@ -769,41 +783,139 @@ function renderRewrite() {
   if (detailChar) { const b = $("detail-rewrite"); if (b) b.textContent = list.includes(detailChar) ? "다시 쓸 글자에서 빼기" : "다시 쓸 글자에 담기"; }
 }
 
-// ================= 글자 고치기 (펜과 지우개) =================
-const ed = { ch: null, g: null, tool: "pen", hist: [], drawing: false, last: null };
+// ================= 글자 고치기 (그림판처럼 칸 단위로) =================
+// 실제 그림은 160x160 캔버스(ed.data) 하나. 화면 캔버스는 그것을 확대해 칸이 보이게 그린다.
+const INK = [22, 24, 26];
+const ZOOMS = [1, 1.5, 2, 3, 4, 6, 8];
+const ed = { ch: null, g: null, tool: "pencil", hist: [], redo: [], drawing: false, last: null, hover: null,
+             data: null, orig: null, zoom: 1, pan: null };
+let edTool = "pencil";
+async function loadImg(src) { const img = new Image(); img.src = src; await img.decode(); return img; }
 async function openEditor(ch, g) {
-  Object.assign(ed, { ch, g, hist: [], tool: "pen" });
-  const cv = $("ed-canvas"), img = new Image();
-  img.src = g.png; await img.decode();
-  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
-  const ctx = cv.getContext("2d");
-  ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0);
-  ed.hist = [ctx.getImageData(0, 0, cv.width, cv.height)];
+  const img = await loadImg(g.png);
+  const data = document.createElement("canvas");
+  data.width = img.naturalWidth; data.height = img.naturalHeight;
+  const ctx = data.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  // 겹쳐 보기용: 처음 자른 모양을 옅은 빨강으로 물들여 둔다
+  const o = await loadImg(g.orig || g.png), orig = document.createElement("canvas");
+  orig.width = data.width; orig.height = data.height;
+  const oc = orig.getContext("2d");
+  oc.drawImage(o, 0, 0); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#e0584a"; oc.fillRect(0, 0, orig.width, orig.height);
+  Object.assign(ed, { ch, g, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, last: null, hover: null, zoom: 1 });
   $("ed-title").textContent = `"${ch}" 고치기`;
   $("ed-reset").hidden = !g.orig;
-  setTool("pen");
+  setTool(edTool);
   $("editor").hidden = false;
+  edView(); edMini(); edButtons();
   $("editor").scrollIntoView({ block: "start", behavior: "smooth" });
 }
-function setTool(t) { ed.tool = t; $("ed-pen").setAttribute("aria-pressed", String(t === "pen")); $("ed-eraser").setAttribute("aria-pressed", String(t === "eraser")); }
-function edPoint(e) { const cv = $("ed-canvas"), r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+function edOpen() { return ed.data && !$("editor").hidden; }
+function setTool(t) {
+  ed.tool = edTool = t;
+  for (const k of ["pencil", "eraser", "pen", "hand"]) $("ed-" + k).setAttribute("aria-pressed", String(k === t));
+  $("ed-canvas").dataset.tool = t;
+  showEdSize();
+}
+function showEdSize() { $("ed-size-val").textContent = ed.tool === "pen" ? `${$("ed-size").value * 2}` : `${$("ed-size").value}칸`; }
+function edButtons() { $("ed-undo").disabled = ed.hist.length < 2; $("ed-redo").disabled = !ed.redo.length; $("ed-zoom-val").textContent = `${ed.zoom}배`; }
+// 화면 캔버스 다시 그리기: 흰 바탕, (겹쳐 보기), 글자, 칸 격자, 가운데 십자, 붓 자리
+function edView() {
+  if (!ed.data) return;
+  const S = ed.data.width, cv = $("ed-canvas"), wrap = $("ed-wrap");
+  const css = wrap.clientWidth * ed.zoom, per = css / S;
+  cv.style.width = cv.style.height = css + "px";
+  const k = Math.max(2, Math.min(12, Math.ceil(per * (window.devicePixelRatio || 1))));
+  if (cv.width !== S * k) cv.width = cv.height = S * k;
+  const ctx = cv.getContext("2d"), W = S * k;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, W);
+  if ($("ed-onion").checked) { ctx.globalAlpha = 0.35; ctx.drawImage(ed.orig, 0, 0, W, W); ctx.globalAlpha = 1; }
+  ctx.drawImage(ed.data, 0, 0, W, W);
+  ctx.lineWidth = 1;
+  if (per >= 6) {
+    ctx.strokeStyle = "rgba(0,0,0,.08)"; ctx.beginPath();
+    for (let i = 1; i < S; i++) { const v = i * k + 0.5; ctx.moveTo(v, 0); ctx.lineTo(v, W); ctx.moveTo(0, v); ctx.lineTo(W, v); }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(47,74,122,.35)"; ctx.setLineDash([k * 2, k * 2]); ctx.beginPath();
+  ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, W); ctx.moveTo(0, W / 2); ctx.lineTo(W, W / 2); ctx.stroke(); ctx.setLineDash([]);
+  if (ed.hover && ed.tool !== "hand") {
+    const n = +$("ed-size").value * (ed.tool === "pen" ? 2 : 1);
+    ctx.strokeStyle = ed.tool === "eraser" ? "#d23f2c" : "#2f4a7a"; ctx.lineWidth = Math.max(1, k / 4);
+    if (ed.tool === "pen") { ctx.beginPath(); ctx.arc(ed.hover[0] * k, ed.hover[1] * k, n / 2 * k, 0, Math.PI * 2); ctx.stroke(); }
+    else { const [x, y] = brushAt(ed.hover, n); ctx.strokeRect(x * k, y * k, n * k, n * k); }
+  }
+}
+// 실제 크기 미리보기 (획을 마칠 때마다)
+function edMini() { const u = ed.data.toDataURL("image/png"); for (const id of ["ed-mini-l", "ed-mini-m", "ed-mini-s"]) $(id).src = u; }
+function edPoint(e) { const cv = $("ed-canvas"), r = cv.getBoundingClientRect(), S = ed.data.width; return [(e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height]; }
+// 굵기 n칸 붓의 왼쪽 위 칸
+function brushAt(p, n) { return [Math.floor(p[0]) - Math.floor((n - 1) / 2), Math.floor(p[1]) - Math.floor((n - 1) / 2)]; }
 function edStroke(p) {
-  const ctx = $("ed-canvas").getContext("2d");
-  ctx.globalCompositeOperation = ed.tool === "eraser" ? "destination-out" : "source-over";
-  ctx.strokeStyle = "#16181a"; ctx.fillStyle = "#16181a"; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.lineWidth = +$("ed-size").value * (ed.tool === "eraser" ? 2 : 1);
-  ctx.beginPath(); ctx.moveTo(...(ed.last || p)); ctx.lineTo(...p); ctx.stroke();
+  const ctx = ed.data.getContext("2d");
+  if (ed.tool === "pen") {
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = `rgb(${INK})`; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineWidth = +$("ed-size").value * 2;
+    ctx.beginPath(); ctx.moveTo(...(ed.last || p)); ctx.lineTo(...p); ctx.stroke();
+  } else {
+    // 연필과 지우개: 칸을 통째로 채우거나 비운다 (가장자리를 흐리지 않는다)
+    const n = +$("ed-size").value, a = ed.last || p;
+    let x0 = Math.floor(a[0]), y0 = Math.floor(a[1]);
+    const x1 = Math.floor(p[0]), y1 = Math.floor(p[1]);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    ctx.fillStyle = `rgb(${INK})`;
+    for (;;) {
+      const [bx, by] = brushAt([x0 + 0.5, y0 + 0.5], n);
+      if (ed.tool === "eraser") ctx.clearRect(bx, by, n, n); else { ctx.clearRect(bx, by, n, n); ctx.fillRect(bx, by, n, n); }
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
   ed.last = p;
+  edView();
+}
+function edCommit() {
+  const c = ed.data;
+  ed.hist.push(c.getContext("2d").getImageData(0, 0, c.width, c.height));
+  if (ed.hist.length > 60) ed.hist.splice(1, 1);
+  ed.redo = [];
+  edMini(); edButtons();
 }
 function edEnd() {
+  if (ed.pan) { ed.pan = null; return; }
   if (!ed.drawing) return;
   ed.drawing = false; ed.last = null;
-  const cv = $("ed-canvas");
-  ed.hist.push(cv.getContext("2d").getImageData(0, 0, cv.width, cv.height));
-  if (ed.hist.length > 40) ed.hist.splice(1, 1);
+  edCommit();
+}
+function edUndo() {
+  if (ed.hist.length < 2) return;
+  ed.redo.push(ed.hist.pop());
+  ed.data.getContext("2d").putImageData(ed.hist[ed.hist.length - 1], 0, 0);
+  edView(); edMini(); edButtons();
+}
+function edRedo() {
+  if (!ed.redo.length) return;
+  const im = ed.redo.pop(); ed.hist.push(im);
+  ed.data.getContext("2d").putImageData(im, 0, 0);
+  edView(); edMini(); edButtons();
+}
+// 확대: 보고 있던 가운데(또는 fx, fy 비율 위치)를 그대로 두고 배율만 바꾼다
+function edZoom(dir, fx = 0.5, fy = 0.5) {
+  const i = ZOOMS.indexOf(ed.zoom), z = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))];
+  if (z === ed.zoom) return;
+  const w = $("ed-wrap"), cw = w.clientWidth, ch = w.clientHeight;
+  const ax = (w.scrollLeft + cw * fx) / (cw * ed.zoom), ay = (w.scrollTop + ch * fy) / (ch * ed.zoom);
+  ed.zoom = z; edView();
+  w.scrollLeft = ax * cw * z - cw * fx; w.scrollTop = ay * ch * z - ch * fy;
+  edButtons();
 }
 async function saveEdit() {
-  const png = $("ed-canvas").toDataURL("image/png");
+  const png = ed.data.toDataURL("image/png");
   const rec = { ...ed.g, png, orig: ed.g.orig || ed.g.png };
   await tx("glyphs", "readwrite", (g) => g.put(rec));
   await loadCollection();
@@ -864,18 +976,67 @@ $("detail-rewrite").addEventListener("click", () => {
   const l = rewriteList();
   setRewrite(l.includes(detailChar) ? l.filter((c) => c !== detailChar) : [...l, detailChar]);
 });
-$("ed-pen").addEventListener("click", () => setTool("pen"));
-$("ed-eraser").addEventListener("click", () => setTool("eraser"));
-$("ed-undo").addEventListener("click", () => { if (ed.hist.length > 1) { ed.hist.pop(); $("ed-canvas").getContext("2d").putImageData(ed.hist[ed.hist.length - 1], 0, 0); } });
-$("ed-reset").addEventListener("click", async () => { if (ed.g && ed.g.orig) { const img = new Image(); img.src = ed.g.orig; await img.decode(); const cv = $("ed-canvas"), ctx = cv.getContext("2d"); ctx.globalCompositeOperation = "source-over"; ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0); ed.hist.push(ctx.getImageData(0, 0, cv.width, cv.height)); } });
+for (const t of ["pencil", "eraser", "pen", "hand"]) $("ed-" + t).addEventListener("click", () => { setTool(t); edView(); });
+$("ed-size").addEventListener("input", () => { showEdSize(); edView(); });
+$("ed-onion").addEventListener("change", edView);
+$("ed-zoom-in").addEventListener("click", () => edZoom(1));
+$("ed-zoom-out").addEventListener("click", () => edZoom(-1));
+$("ed-undo").addEventListener("click", edUndo);
+$("ed-redo").addEventListener("click", edRedo);
+$("ed-reset").addEventListener("click", async () => {
+  if (!ed.g || !ed.g.orig) return;
+  const img = await loadImg(ed.g.orig), c = ed.data, ctx = c.getContext("2d");
+  ctx.globalCompositeOperation = "source-over"; ctx.clearRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0);
+  edCommit(); edView();
+});
 $("ed-save").addEventListener("click", saveEdit);
 $("ed-cancel").addEventListener("click", () => { $("editor").hidden = true; });
-$("ed-canvas").addEventListener("pointerdown", (e) => { e.preventDefault(); $("ed-canvas").setPointerCapture(e.pointerId); ed.drawing = true; ed.last = null; edStroke(edPoint(e)); });
-$("ed-canvas").addEventListener("pointermove", (e) => { if (ed.drawing) edStroke(edPoint(e)); });
-["pointerup", "pointercancel", "pointerleave"].forEach((t) => $("ed-canvas").addEventListener(t, edEnd));
+$("ed-canvas").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  $("ed-canvas").setPointerCapture(e.pointerId);
+  // 이동 도구나 마우스 가운데 단추: 확대한 화면을 끌어서 옮긴다
+  if (ed.tool === "hand" || e.button === 1) { const w = $("ed-wrap"); ed.pan = [e.clientX, e.clientY, w.scrollLeft, w.scrollTop]; return; }
+  if (e.button !== 0) return;
+  ed.drawing = true; ed.last = null; edStroke(edPoint(e));
+});
+$("ed-canvas").addEventListener("pointermove", (e) => {
+  if (ed.pan) { const w = $("ed-wrap"); w.scrollLeft = ed.pan[2] - (e.clientX - ed.pan[0]); w.scrollTop = ed.pan[3] - (e.clientY - ed.pan[1]); return; }
+  if (ed.drawing) { ed.hover = e.pointerType === "mouse" ? edPoint(e) : null; edStroke(edPoint(e)); return; }
+  if (e.pointerType === "mouse") { ed.hover = edPoint(e); edView(); }
+});
+$("ed-canvas").addEventListener("pointerleave", () => { if (!ed.drawing && ed.hover) { ed.hover = null; edView(); } });
+["pointerup", "pointercancel"].forEach((t) => $("ed-canvas").addEventListener(t, edEnd));
+$("ed-wrap").addEventListener("wheel", (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const r = $("ed-wrap").getBoundingClientRect();
+  edZoom(e.deltaY < 0 ? 1 : -1, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+}, { passive: false });
+window.addEventListener("resize", () => { if (edOpen()) edView(); });
+document.addEventListener("keydown", (e) => {
+  if (!edOpen() || /^(TEXTAREA|SELECT)$/.test(e.target.tagName) || (e.target.tagName === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox")) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === "z") { e.preventDefault(); e.shiftKey ? edRedo() : edUndo(); }
+  else if (mod && k === "y") { e.preventDefault(); edRedo(); }
+  else if (mod) return;
+  else if (k === "+" || k === "=") edZoom(1);
+  else if (k === "-") edZoom(-1);
+  else if ({ b: 1, e: 1, p: 1, h: 1 }[k]) { setTool({ b: "pencil", e: "eraser", p: "pen", h: "hand" }[k]); edView(); }
+});
 $("save-cuts").addEventListener("click", saveBatch);
 $("backup-save").addEventListener("click", saveBackup);
 $("backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadBackup(f); e.target.value = ""; });
+$("detail-next").addEventListener("click", () => { const c = nextChoice(detailChar); if (c) openDetail(c); });
+try { $("detail-auto").checked = localStorage.getItem("detailAuto") !== "0"; } catch {}
+$("detail-auto").addEventListener("change", () => { try { localStorage.setItem("detailAuto", $("detail-auto").checked ? "1" : "0"); } catch {} });
+// 후보 창이 열려 있을 때 숫자 키로 고르기
+document.addEventListener("keydown", (e) => {
+  if ($("detail").hidden || edOpen() || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (!/^[1-9]$/.test(e.key)) return;
+  const b = document.querySelectorAll("#detail-list .cand")[+e.key - 1];
+  const use = b && b.querySelector("button");
+  if (use && !use.disabled) { e.preventDefault(); use.click(); }
+});
 $("detail-close").addEventListener("click", () => { $("detail").hidden = true; detailChar = null; });
 for (const b of document.querySelectorAll("[data-tab]")) b.addEventListener("click", () => showTab(b.dataset.tab));
 for (const b of document.querySelectorAll("[data-filter]")) b.addEventListener("click", () => {
@@ -883,7 +1044,11 @@ for (const b of document.querySelectorAll("[data-filter]")) b.addEventListener("
   for (const o of document.querySelectorAll("[data-filter]")) o.setAttribute("aria-pressed", String(o === b));
   renderStatus();
 });
-$("go-choice").addEventListener("click", () => document.querySelector('[data-filter="choice"]').click());
+$("go-choice").addEventListener("click", () => {
+  document.querySelector('[data-filter="choice"]').click();
+  const c = CHARS.find(needsChoice);
+  if (c) openDetail(c);
+});
 $("go-backup").addEventListener("click", () => showTab("backup"));
 
 (async () => {

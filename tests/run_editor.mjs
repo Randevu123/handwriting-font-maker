@@ -1,0 +1,129 @@
+// 여러 장 중 고르기와 칸 단위 고치기 확인.
+// 실행: node tests/run_editor.mjs  (사진 없이 그림을 직접 넣어 본다)
+import { createRequire } from "module";
+import path from "path";
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+let failed = 0;
+const check = (ok, msg) => { console.log(`${ok ? "OK  " : "FAIL"} ${msg}`); if (!ok) failed++; };
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const page = await browser.newPage({ viewport: { width: 820, height: 1200 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+await page.goto("file://" + path.join(root, "cutter", "index.html"));
+await page.waitForFunction(() => document.body.dataset.ready === "1");
+
+// 1) 같은 글자를 세 번 써서 올린 것처럼 후보를 넣는다 (가, 나, 다 각 3개, 굵기가 다른 세로 막대)
+await page.evaluate(async () => {
+  const bar = (w) => { const c = document.createElement("canvas"); c.width = c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#16181a"; x.fillRect(80 - w / 2, 30, w, 100); return c.toDataURL(); };
+  for (const w of [10, 20, 30]) await addGlyphs(["가", "나", "다"].map((char) => ({ char, png: bar(w), page: 1 })));
+  showTab("status"); renderAll();
+});
+check(await page.$eval("#n-choice", (e) => +e.textContent) === 3, "후보가 여럿인 글자 3자가 '고를 글자'로 잡힘");
+
+// 2) '차례로 고르기' → 첫 고를 글자가 열리고, 고르면 다음 글자로 넘어간다
+await page.click("#go-choice");
+await page.waitForSelector("#detail:not([hidden])");
+const t1 = await page.textContent("#detail-title");
+check(/"가" 후보 3개/.test(t1), `차례로 고르기: 첫 글자 열림 (${t1})`);
+await page.locator("#detail-list .cand").nth(1).getByRole("button", { name: "이걸로 쓰기" }).click();
+await page.waitForFunction(() => /"나"/.test(document.getElementById("detail-title").textContent));
+check(true, "'가'를 고르자 바로 '나'로 넘어감");
+// 숫자 키로 고르기
+await page.keyboard.press("3");
+await page.waitForFunction(() => /"다"/.test(document.getElementById("detail-title").textContent));
+check(await page.$eval("#n-choice", (e) => +e.textContent) === 1, "숫자 키 3으로 '나'를 고르고 '다'로 넘어감, 남은 고를 글자 1");
+const picked = await page.evaluate(() => ["가", "나"].map((c) => col.byChar.get(c).indexOf(pickedGlyph(c))));
+check(picked[0] === 1 && picked[1] === 2, `고른 후보가 그대로 저장됨 (가 ${picked[0] + 1}번, 나 ${picked[1] + 1}번)`);
+await page.keyboard.press("1");
+await page.waitForFunction(() => document.getElementById("n-choice").textContent === "0");
+check(await page.$eval("#detail-next", (e) => e.hidden) && /모두 골랐습니다/.test(await page.textContent("#detail-left")), "모두 고르면 '다음' 단추가 사라지고 안내가 바뀜");
+
+// 3) 칸 단위 고치기: '다'를 연다
+await page.locator("#detail-list .cand").first().getByRole("button", { name: "고치기" }).click();
+await page.waitForSelector("#editor:not([hidden])");
+await page.waitForTimeout(800);
+const px = (x, y) => page.evaluate(([x, y]) => ed.data.getContext("2d").getImageData(x, y, 1, 1).data[3], [x, y]);
+// 화면에서 칸 (x, y)의 가운데 위치
+const at = (x, y) => page.evaluate(([x, y]) => { const b = $("ed-canvas").getBoundingClientRect(), S = ed.data.width; return [b.left + (x + 0.5) * b.width / S, b.top + (y + 0.5) * b.height / S]; }, [x, y]);
+const tap = async (x, y) => { const [cx, cy] = await at(x, y); await page.mouse.click(cx, cy); };
+
+check(await page.$eval("#ed-pencil", (e) => e.getAttribute("aria-pressed")) === "true", "처음 도구는 연필");
+// 굵기 1칸으로 칸 하나 찍기
+await page.$eval("#ed-size", (e) => { e.value = "1"; e.dispatchEvent(new Event("input")); });
+await tap(20, 20);
+check(await px(20, 20) === 255 && await px(21, 20) === 0 && await px(19, 20) === 0 && await px(20, 21) === 0, "연필 1칸: 누른 칸 하나만 칠해지고 옆 칸은 그대로");
+
+// 확대: 8배까지
+for (let i = 0; i < 6; i++) await page.click("#ed-zoom-in");
+check(await page.textContent("#ed-zoom-val") === "8배", "확대 단추로 8배");
+const per = await page.evaluate(() => $("ed-canvas").getBoundingClientRect().width / ed.data.width);
+check(per >= 20, `8배에서 한 칸이 화면에서 ${per.toFixed(1)}px (칸이 보일 만큼 큼)`);
+// 확대한 상태에서 보이는 가운데 칸을 찍는다
+const [vx, vy] = await page.evaluate(() => { const w = $("ed-wrap").getBoundingClientRect(), c = $("ed-canvas").getBoundingClientRect(), S = ed.data.width; return [Math.floor((w.left + w.width / 2 - c.left) / c.width * S), Math.floor((w.top + w.height / 2 - c.top) / c.height * S)]; });
+check(Math.abs(vx - 80) <= 2 && Math.abs(vy - 80) <= 2, `확대해도 가운데(${vx}, ${vy})를 보고 있음`);
+await page.click("#ed-eraser");
+await tap(80, 80);
+check(await px(80, 80) === 0 && await px(80, 79) === 255, "지우개 1칸: 막대 가운데 칸 하나만 지워짐");
+
+// 이동 도구로 끌면 화면이 옮겨지고 그림은 그대로
+await page.click("#ed-hand");
+const s0 = await page.evaluate(() => $("ed-wrap").scrollLeft);
+const before = await page.evaluate(() => ed.hist.length);
+const [cx, cy] = await at(80, 80);
+await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 120, cy, { steps: 5 }); await page.mouse.up();
+const s1 = await page.evaluate(() => $("ed-wrap").scrollLeft);
+check(s1 < s0 - 100 && await page.evaluate(() => ed.hist.length) === before, `이동: 화면이 옮겨지고(${s0}→${s1}) 그림은 안 바뀜`);
+
+// 되돌리기, 다시 하기 (Ctrl+Z, Ctrl+Y)
+await page.keyboard.press("Control+z");
+check(await px(80, 80) === 255, "Ctrl+Z: 지운 칸이 돌아옴");
+await page.keyboard.press("Control+y");
+check(await px(80, 80) === 0, "Ctrl+Y: 다시 지워짐");
+
+// 연필로 선 긋기: 끊김 없이 이어진 칸
+for (let i = 0; i < 6; i++) await page.click("#ed-zoom-out");
+await page.keyboard.press("b");
+await page.$eval("#ed-size", (e) => { e.value = "2"; e.dispatchEvent(new Event("input")); });
+const [ax, ay] = await at(10, 140), [bx, by] = await at(150, 150);
+await page.mouse.move(ax, ay); await page.mouse.down(); await page.mouse.move(bx, by, { steps: 3 }); await page.mouse.up();
+const gaps = await page.evaluate(() => { const d = ed.data.getContext("2d").getImageData(0, 0, 160, 160).data; let g = 0; for (let x = 11; x < 150; x++) { let any = false; for (let y = 135; y < 155; y++) if (d[(y * 160 + x) * 4 + 3] === 255) any = true; if (!any) g++; } return g; });
+check(gaps === 0, `연필로 빠르게 그어도 선이 끊기지 않음 (빈 세로줄 ${gaps})`);
+check(await page.evaluate(() => { const d = ed.data.getContext("2d").getImageData(0, 0, 160, 160).data; for (let i = 3; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) return false; return true; }), "연필과 지우개는 흐린 가장자리를 만들지 않음 (칸은 칠하거나 비우거나)");
+
+// 실제 크기 미리보기가 따라 바뀜
+check(await page.evaluate(() => $("ed-mini-l").src === ed.data.toDataURL("image/png")), "실제 크기 미리보기가 지금 그림과 같음");
+
+// 겹쳐 보기를 켜도 저장되는 그림에는 섞이지 않는다
+await page.check("#ed-onion");
+await page.click("#ed-save");
+await page.waitForSelector("#editor[hidden]", { state: "attached" });
+const saved = await page.evaluate(async () => {
+  const g = pickedGlyph("다"), img = new Image(); img.src = g.png; await img.decode();
+  const c = document.createElement("canvas"); c.width = c.height = 160; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, 160, 160).data; let red = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > 100) red++;
+  return { a2020: x.getImageData(20, 20, 1, 1).data[3], a8080: x.getImageData(80, 80, 1, 1).data[3], red, orig: !!g.orig };
+});
+check(saved.a2020 === 255 && saved.a8080 === 0 && saved.red === 0 && saved.orig, "저장: 고친 칸이 그대로 남고, 겹쳐 보기 색은 섞이지 않으며, 처음 모양도 보관됨");
+
+// 다시 열면 '처음 자른 모양으로' 되돌릴 수 있다
+await page.locator("#detail-list .cand").first().getByRole("button", { name: "고치기" }).click();
+await page.waitForSelector("#editor:not([hidden])");
+check(!(await page.$eval("#ed-reset", (e) => e.hidden)), "다시 열면 '처음 자른 모양으로' 단추가 보임");
+await page.click("#ed-reset");
+check(await px(20, 20) === 0 && await px(80, 80) === 255, "'처음 자른 모양으로': 고치기 전 그림으로 돌아감");
+
+// 휴대폰 폭에서 8배로 확대해도 화면이 옆으로 넘치지 않는다 (확대한 그림은 편집 틀 안에서만 움직인다)
+await page.setViewportSize({ width: 390, height: 844 });
+for (let i = 0; i < 6; i++) await page.click("#ed-zoom-in");
+const sw = await page.evaluate(() => [document.documentElement.scrollWidth, $("ed-wrap").clientWidth]);
+check(sw[0] <= 390 && sw[1] < 390, `휴대폰 폭에서 확대해도 옆으로 넘치지 않음 (문서 폭 ${sw[0]}, 편집 틀 ${sw[1]})`);
+
+check(!errors.length, `화면 오류 없음${errors.length ? ": " + errors.join(" / ") : ""}`);
+await browser.close();
+console.log(failed ? `\n${failed}개 실패` : "\n모두 통과");
+process.exit(failed ? 1 : 0);
