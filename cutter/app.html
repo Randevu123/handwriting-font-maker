@@ -214,14 +214,14 @@ function orderClockwise(pts) {
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function pickCorners(blobs) {
-  const c = blobs.sort((a, b) => b.n - a.n).slice(0, 12);
-  let best = null, bestArea = 0;
+// 네 점 후보 조합을 넓은 것부터 모두 돌려준다. 진짜인지는 checkQuad에서 확인한다.
+function quadCandidates(blobs) {
+  const c = blobs.sort((a, b) => b.n - a.n).slice(0, 14), found = [];
   for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++)
     for (let k = j + 1; k < c.length; k++) for (let m = k + 1; m < c.length; m++) {
       const q = [c[i], c[j], c[k], c[m]];
       const ns = q.map((p) => p.n);
-      if (Math.max(...ns) / Math.min(...ns) > 3.5) continue;
+      if (Math.max(...ns) / Math.min(...ns) > 8) continue;
       const o = orderClockwise(q);
       let area = 0, convex = true;
       for (let t = 0; t < 4; t++) {
@@ -229,14 +229,13 @@ function pickCorners(blobs) {
         area += a.x * b.y - b.x * a.y;
         if ((b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x) <= 0) convex = false;
       }
-      area = Math.abs(area) / 2;
       if (!convex) continue;
       const s1 = dist(o[0], o[1]) + dist(o[2], o[3]), s2 = dist(o[1], o[2]) + dist(o[3], o[0]);
       const ratio = Math.max(s1, s2) / Math.min(s1, s2);
-      if (ratio < 1.15 || ratio > 2.2) continue;
-      if (area > bestArea) { bestArea = area; best = o; }
+      if (ratio < 1.05 || ratio > 3) continue;
+      found.push({ quad: o, area: Math.abs(area) / 2 });
     }
-  return best;
+  return found.sort((a, b) => b.area - a.area).slice(0, 40).map((f) => f.quad);
 }
 
 // ---------- 원근 보정 ----------
@@ -309,6 +308,29 @@ function chooseStart(quad, det) {
   const s2 = dist(quad[1], quad[2]) + dist(quad[3], quad[0]);
   const a = s1 <= s2 ? 0 : 1, b = a + 2;
   return titleDarkness(mapFor(quad, a, det, 1), det) >= titleDarkness(mapFor(quad, b, det, 1), det) ? a : b;
+}
+
+// 고른 네 점이 진짜 모서리 표시인지 확인한다:
+// 네 곳 모두 "검은 네모 + 둘레는 흰 종이"이고, 칸 테두리선이 제자리에 보여야 한다.
+function checkQuad(quad, start, det) {
+  const map = mapFor(quad, start, det, 1);
+  const at = (x, y) => { const [u, v] = map(x, y); return sample(det, u, v); };
+  const avg = (pts) => pts.reduce((a, [x, y]) => a + at(x, y), 0) / pts.length;
+  for (const c of markerCentersMm()) {
+    const inside = [], ring = [];
+    for (let d = -3; d <= 3; d += 1.5) for (let e = -3; e <= 3; e += 1.5) inside.push([c.x + d, c.y + e]);
+    for (let d = -8; d <= 8; d += 2) ring.push([c.x + d, c.y - 8], [c.x + d, c.y + 8], [c.x - 8, c.y + d], [c.x + 8, c.y + d]);
+    if (avg(inside) > avg(ring) * 0.55) return false;
+  }
+  const lineAt = (x) => { const p = []; for (let y = L.grid_y + 4; y < L.grid_y + L.rows * L.cell - 4; y += 2) p.push([x, y]); return avg(p); };
+  const edges = [L.grid_x, L.grid_x + L.cols * L.cell];
+  for (const x0 of edges) {
+    let best = 255;
+    for (let d = -2; d <= 2; d += 0.25) best = Math.min(best, lineAt(x0 + d));
+    const paper = (lineAt(x0 + (x0 === edges[0] ? 5 : -5)) + lineAt(x0 + (x0 === edges[0] ? -5 : 5))) / 2;
+    if (paper - best < 6) return false;
+  }
+  return true;
 }
 
 function warp(src, map) {
@@ -469,7 +491,11 @@ async function processBlob(blob, isSample) {
   setStatus("모서리 표시를 찾는 중입니다…");
   await new Promise((r) => setTimeout(r, 30));
   const blobs = findBlobs(st.det);
-  const quad = blobs.length >= 4 ? pickCorners(blobs) : null;
+  let quad = null;
+  for (const q of blobs.length >= 4 ? quadCandidates(blobs) : []) {
+    const start = chooseStart(q, st.det);
+    if (checkQuad(q, start, st.det)) { quad = q; st.start = start; break; }
+  }
   if (!quad) {
     $("check").hidden = true; $("result").hidden = true;
     setStatus(`네 모서리의 검은 네모를 찾지 못했습니다(찾은 후보 ${blobs.length}개). 네 모서리가 모두 보이게, 그림자 없이 위에서 다시 찍어 주세요.`, "error");
@@ -477,7 +503,6 @@ async function processBlob(blob, isSample) {
     return;
   }
   st.quad = quad;
-  st.start = chooseStart(quad, st.det);
   redoWarp();
   $("check").hidden = false; $("result").hidden = false;
   setStatus("다 잘랐습니다. 아래에서 결과를 확인해 주세요.", "ok");

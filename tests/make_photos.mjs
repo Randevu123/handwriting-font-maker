@@ -50,14 +50,19 @@ await shoot(9, sheet9);
 
 // 사진처럼 만들기: 바닥 위에 종이를 놓고 기울이고, 한쪽을 어둡게
 const photo = await browser.newPage({ viewport: { width: 1200, height: 1600 } });
+// 잡티: 사진 센서 잡음처럼 보이는 무늬
+const NOISE = `<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.8' numOctaves='2'/><feColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.9 0'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>`;
 async function makePhoto(sheet, file, t) {
   const b64 = fs.readFileSync(sheet).toString("base64");
-  await photo.setContent(`<body style="margin:0;height:1600px;overflow:hidden;background:${t.bg};perspective:1800px">
-    <img src="data:image/png;base64,${b64}" style="position:absolute;left:50%;top:50%;width:${t.w}px;
-      transform:translate(-50%,-50%) ${t.tf};box-shadow:0 8px 30px rgba(0,0,0,.35)">
-    <div style="position:absolute;inset:0;background:${t.shade}"></div></body>`);
-  await photo.waitForTimeout(100);
-  await photo.screenshot({ path: file, type: "jpeg", quality: 82 });
+  const scale = t.scale || 1;
+  await photo.setViewportSize({ width: 1200 * scale, height: 1600 * scale });
+  await photo.setContent(`<body style="margin:0;height:${1600 * scale}px;overflow:hidden;background:${t.bg};perspective:${1800 * scale}px">
+    <img src="data:image/png;base64,${b64}" style="position:absolute;left:50%;top:50%;width:${t.w * scale}px;
+      transform:translate(-50%,-50%) ${t.tf};box-shadow:0 8px 30px rgba(0,0,0,.35);filter:${t.filter || "none"}">
+    <div style="position:absolute;inset:0;background:${t.shade}"></div>
+    ${t.noise ? `<div style="position:absolute;inset:0;opacity:${t.noise};mix-blend-mode:overlay;background:url(&quot;data:image/svg+xml,${NOISE}&quot;)"></div>` : ""}</body>`);
+  await photo.waitForTimeout(150);
+  await photo.screenshot({ path: file, type: "jpeg", quality: t.q || 82 });
 }
 const cases = {
   "p1-straight": [sheet1, { bg: "#6d5d4c", w: 1000, tf: "", shade: "none" }],
@@ -66,6 +71,16 @@ const cases = {
   "p1-upside": [sheet1, { bg: "#404a52", w: 950, tf: "rotate(176deg)", shade: "none" }],
   "p1-lightbg": [sheet1, { bg: "#e9e6df", w: 900, tf: "rotate(4deg)", shade: "radial-gradient(circle at 20% 10%, rgba(255,255,255,.2), rgba(0,0,0,.18))" }],
   "p9-tilted": [sheet9, { bg: "#6d5d4c", w: 980, tf: "rotateX(-10deg) rotate(6deg)", shade: "none" }],
+  // 더 어려운 조건
+  "hard-blur": [sheet1, { bg: "#5b4b3c", w: 950, tf: "rotate(-5deg)", shade: "none", filter: "blur(1.6px)" }],
+  "hard-dark": [sheet1, { bg: "#3a3029", w: 950, tf: "rotateX(10deg) rotate(3deg)", shade: "rgba(0,0,0,.45)", noise: 0.5, q: 60 }],
+  "hard-steep": [sheet1, { bg: "#6d5d4c", w: 1000, tf: "rotateX(32deg) rotateY(12deg) rotate(-4deg)", shade: "none" }],
+  "hard-warm": [sheet1, { bg: "#7a6040", w: 950, tf: "rotate(8deg)", shade: "linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,0) 60%)", filter: "sepia(.6) saturate(1.4)" }],
+  "hard-sideways": [sheet1, { bg: "#555", w: 780, tf: "rotate(88deg)", shade: "none" }],
+  "hard-bigphoto": [sheet1, { bg: "#6d5d4c", w: 950, tf: "rotate(-3deg)", shade: "none", scale: 2.5, noise: 0.3, q: 70 }],
+  // 모서리 하나가 사진 밖으로 잘린 경우: 잘못 자르지 말고 "찾지 못함"이라고 해야 한다
+  "bad-cropped": [sheet1, { bg: "#555", w: 1050, tf: "rotate(88deg)", shade: "none" }],
+  "hard-lowjpeg": [sheet1, { bg: "#6d5d4c", w: 900, tf: "rotate(2deg)", shade: "none", q: 25 }],
 };
 for (const [name, [sheet, t]] of Object.entries(cases)) await makePhoto(sheet, path.join(out, name + ".jpg"), t);
 fs.copyFileSync(path.join(out, "p1-tilted.jpg"), path.join(root, "cutter", "sample.jpg"));
