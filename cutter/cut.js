@@ -270,3 +270,112 @@ function glyphCanvas(cell) {
   ctx.putImageData(im, 0, 0);
   return c;
 }
+
+// ---------- 장 번호 읽기 ----------
+// 종이 오른쪽 위 "3 / 9"의 앞 숫자를 읽는다. 인쇄한 글꼴을 모르므로
+// 여러 글꼴로 그린 숫자 본보기와 모양을 비교해 가장 닮은 것을 고른다.
+const DIGIT_W = 12, DIGIT_H = 18;
+let digitTemplates = null;
+function normDigit(get, w, h, box) {
+  // 글자 테두리 상자를 DIGIT_W x DIGIT_H 격자로 줄여 칸마다 잉크 비율을 구한다
+  const out = new Float32Array(DIGIT_W * DIGIT_H);
+  const bw = box.x1 - box.x0 + 1, bh = box.y1 - box.y0 + 1;
+  // 가는 '1'이 옆으로 늘어나지 않도록 가로세로 비율을 지킨 정사각형 틀 안 가운데에 둔다
+  const side = Math.max(bw, bh * DIGIT_W / DIGIT_H);
+  const ox = box.x0 + bw / 2 - side / 2, sy = bh / DIGIT_H, sx = side / DIGIT_W;
+  for (let j = 0; j < DIGIT_H; j++) for (let i = 0; i < DIGIT_W; i++) {
+    let s = 0, n = 0;
+    for (let y = box.y0 + j * sy; y < box.y0 + (j + 1) * sy; y += 0.5) for (let x = ox + i * sx; x < ox + (i + 1) * sx; x += 0.5) {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      if (xi >= 0 && yi >= 0 && xi < w && yi < h) s += get(xi, yi);
+      n++;
+    }
+    out[j * DIGIT_W + i] = n ? s / n : 0;
+  }
+  return out;
+}
+function inkBox(get, w, h) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (get(x, y) > 0.5) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+}
+function buildDigitTemplates() {
+  const fonts = ["'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif", "sans-serif", "Arial,Helvetica,sans-serif", "serif", "monospace"];
+  const c = document.createElement("canvas"); c.width = c.height = 120;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const list = [];
+  for (const f of fonts) for (const wgt of ["700", "400"]) for (let d = 1; d <= 9; d++) {
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 120, 120);
+    ctx.fillStyle = "#000"; ctx.font = `${wgt} 90px ${f}`; ctx.textBaseline = "alphabetic";
+    ctx.fillText(String(d), 20, 100);
+    const px = ctx.getImageData(0, 0, 120, 120).data;
+    const get = (x, y) => (px[(y * 120 + x) * 4] < 128 ? 1 : 0);
+    const box = inkBox(get, 120, 120);
+    if (box) list.push({ d, v: normDigit(get, 120, 120, box) });
+  }
+  return list;
+}
+function matchDigit(v) {
+  if (!digitTemplates) digitTemplates = buildDigitTemplates();
+  const best = new Map();
+  for (const t of digitTemplates) {
+    let diff = 0;
+    for (let i = 0; i < v.length; i++) diff += Math.abs(v[i] - t.v[i]);
+    const score = 1 - diff / v.length;
+    if (!best.has(t.d) || score > best.get(t.d)) best.set(t.d, score);
+  }
+  const ranked = [...best].sort((a, b) => b[1] - a[1]);
+  return { d: ranked[0][0], score: ranked[0][1], margin: ranked[0][1] - ranked[1][1], ranked };
+}
+
+// 마지막 장은 칸이 모자라서 표의 맨 아래 가로줄이 없다. 이 줄이 있는지로 마지막 장인지 가린다
+const LAST_COUNT = L.chars.length - (Math.ceil(L.chars.length / (L.cols * L.rows)) - 1) * L.cols * L.rows;
+function hasBottomRule(page) {
+  const yLine = L.grid_y + L.rows * L.cell, x0 = L.grid_x + 4, x1 = L.grid_x + L.cols * L.cell - 4;
+  const rowMean = (ymm) => {
+    const y = Math.round(ymm * PX); let s = 0, n = 0;
+    for (let x = Math.round(x0 * PX); x < Math.round(x1 * PX); x++) { s += page[y * PW + x]; n++; }
+    return s / n;
+  };
+  let line = 255;
+  for (let d = -1.5; d <= 1.5; d += 1 / PX) line = Math.min(line, rowMean(yLine + d));
+  const paper = (rowMean(yLine - 4) + rowMean(yLine + 4)) / 2;
+  return paper - line > 12;
+}
+function readPageNo(page) {
+  const X0 = Math.round(150 * PX), X1 = Math.round(190 * PX), Y0 = Math.round(14 * PX), Y1 = Math.round(28 * PX);
+  const w = X1 - X0, h = Y1 - Y0, hist = new Uint32Array(256);
+  for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) hist[page[y * PW + x]]++;
+  let acc = 0, paper = 255;
+  for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc >= w * h * 0.7) { paper = t; break; } }
+  const dark = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dark[y * w + x] = page[(y + Y0) * PW + x + X0] < paper * 0.6 ? 1 : 0;
+  // 세로로 이어진 잉크 덩어리(열 단위)로 글자를 나눈다: 숫자, '/', 숫자
+  const colInk = new Uint16Array(w);
+  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) colInk[x] += dark[y * w + x];
+  const parts = [];
+  for (let x = 0; x < w; ) {
+    if (!colInk[x]) { x++; continue; }
+    let e = x; while (e < w && colInk[e]) e++;
+    parts.push({ x0: x, x1: e - 1 }); x = e;
+  }
+  const glyphs = [];
+  for (const p of parts) {
+    let y0 = h, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = p.x0; x <= p.x1; x++) if (dark[y * w + x]) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (y1 - y0 + 1 >= 3 * PX) glyphs.push({ x0: p.x0, x1: p.x1, y0, y1 });
+  }
+  if (glyphs.length < 3) return null;
+  const get = (x, y) => dark[y * w + x];
+  const first = matchDigit(normDigit(get, w, h, glyphs[0]));
+  const last = matchDigit(normDigit(get, w, h, glyphs[glyphs.length - 1]));
+  // 마지막 장인지는 표 모양으로 확실히 안다
+  const partialLast = LAST_COUNT < L.cols * L.rows;
+  if (partialLast && !hasBottomRule(page)) return { page: PAGES, sure: true };
+  // 마지막 장이 아니라면, 마지막 장 번호로 읽힌 것은 두 번째 후보로 바꾼다
+  const cands = first.ranked.filter(([d]) => d <= PAGES && !(partialLast && d === PAGES));
+  const pick = cands[0][0], margin = cands[0][1] - (cands[1] ? cands[1][1] : 0);
+  // 뒤 숫자(전체 장 수)가 맞게 읽혀야 앞 숫자도 믿는다
+  const sure = last.d === PAGES && pick === first.d && margin > 0.02;
+  return { page: pick, sure };
+}

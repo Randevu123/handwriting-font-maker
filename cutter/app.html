@@ -122,6 +122,23 @@
   #backup-msg[data-kind="ok"], #save-note[data-kind="ok"] { color: var(--ok); font-weight: 600; }
   #backup-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
   .stack { display: grid; gap: 12px; }
+
+  /* ---- 여러 장 사진 카드 ---- */
+  .photo { display: grid; gap: 12px; }
+  .photo[data-state="error"] { border-color: var(--mark); }
+  .photo-head { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: start; }
+  .thumb { width: 96px; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+  .photo-info { display: grid; gap: 8px; justify-items: start; min-width: 0; }
+  .photo-title { font-weight: 700; overflow-wrap: anywhere; }
+  .page-pick { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
+  .tag { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .tag[data-kind="ok"] { color: var(--ok); border-color: currentColor; }
+  .tag[data-kind="warn"] { color: var(--warn); border-color: currentColor; font-weight: 600; }
+  .err { color: var(--mark); font-weight: 600; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  .photo-body { display: grid; gap: 12px; margin-top: 12px; }
+  .pageview { width: 100%; max-width: 360px; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .glyph .tile img { width: 100%; height: 100%; }
 </style>
 
 <main>
@@ -196,47 +213,24 @@
     </section>
 
     <section class="panel controls">
-      <label class="field" for="page">사진 속 양식이 몇 번째 장인가요? (오른쪽 위 번호)
-        <select id="page"></select>
-      </label>
+      <p>양식을 한 장씩 찍은 사진을 <b>여러 장 한꺼번에</b> 고르세요. 몇 번째 장인지는 종이 오른쪽 위 번호를 보고 알아서 읽습니다.</p>
       <div class="row">
-        <label class="btn" for="file">양식 사진 고르기</label>
-        <input id="file" type="file" accept="image/*" hidden>
+        <label class="btn" for="file">양식 사진 고르기 (여러 장 가능)</label>
+        <input id="file" type="file" accept="image/*" multiple hidden>
         <button class="btn quiet" id="sample" type="button">예시 사진으로 해 보기</button>
       </div>
       <label class="field" for="thr">글씨를 남기는 정도: <span id="thr-val"></span>
         <input id="thr" type="range" min="40" max="85" value="62">
-        <span class="hint">글씨가 끊겨 보이면 오른쪽으로, 회색 안내 글자나 얼룩이 남으면 왼쪽으로 옮겨 보세요.</span>
+        <span class="hint">글씨가 끊겨 보이면 오른쪽으로, 회색 안내 글자나 얼룩이 남으면 왼쪽으로 옮겨 보세요. 모든 사진에 함께 적용됩니다.</span>
       </label>
       <p id="status" role="status">사진을 고르면 여기에 진행 상황이 나옵니다.</p>
-      <p class="sample-note" id="sample-note" hidden>지금 보이는 것은 예시입니다. 컴퓨터로 만든 가짜 손글씨 사진이에요.</p>
     </section>
 
-    <section class="panel" id="check" hidden>
-      <h2>제대로 폈는지 확인</h2>
-      <div class="views">
-        <figure>
-          <canvas id="view-src"></canvas>
-          <figcaption>빨간 점이 찾은 모서리 표시입니다. 네 점이 검은 네모 위에 있어야 합니다.</figcaption>
-        </figure>
-        <figure>
-          <canvas id="view-page"></canvas>
-          <figcaption>똑바로 편 종이입니다. 빨간 네모 안이 잘라 낸 부분입니다.</figcaption>
-        </figure>
-      </div>
-      <div class="row" style="margin-top:12px">
-        <button class="btn quiet" id="flip" type="button">종이가 거꾸로 펴졌으면 누르기</button>
-      </div>
-    </section>
+    <div class="stack" id="photos"></div>
 
-    <section class="panel" id="result" hidden>
-      <h2 id="result-title">잘린 글자</h2>
-      <p class="hint" id="result-hint" style="margin-bottom:12px"></p>
-      <div class="glyphs" id="glyphs"></div>
-      <div class="stack" style="margin-top:16px">
-        <button class="btn" id="save-cuts" type="button" disabled>모음에 넣기</button>
-        <p class="hint" id="save-note"></p>
-      </div>
+    <section class="panel stack" id="save-box" hidden>
+      <button class="btn" id="save-cuts" type="button" disabled>모음에 넣기</button>
+      <p class="hint" id="save-note"></p>
     </section>
   </div>
 

@@ -17,8 +17,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 900, height: 1200 } });
 await page.goto("file://" + path.join(root, "form", "form.html"));
 
-async function filledSheet(pageNo) {
-  return page.evaluate(({ pageNo, blank }) => {
+// 장 번호를 여러 글꼴로 인쇄한 것처럼 바꿔, 글꼴이 달라도 번호를 읽는지 시험한다
+const NUM_FONTS = ["", "DejaVu Sans", "Liberation Sans", "FreeSans", "IPAGothic", "Liberation Serif", "DejaVu Serif", "FreeSerif", "Liberation Mono"];
+async function filledSheet(pageNo, numFont = "") {
+  return page.evaluate(({ pageNo, blank, numFont }) => {
     document.querySelectorAll(".fake").forEach((e) => e.remove());
     const svg = document.querySelectorAll(".sheet")[pageNo - 1];
     let seed = pageNo * 97;
@@ -35,18 +37,21 @@ async function filledSheet(pageNo) {
       f.setAttribute("transform", `rotate(${(rnd() - 0.5) * 8} ${x} ${y})`);
       svg.append(f);
     });
+    for (const t of svg.querySelectorAll("text")) if (/^\d+ \/ \d+$/.test(t.textContent)) t.style.fontFamily = numFont ? `'${numFont}'` : "";
     document.querySelector(".guide").style.display = "none";
-  }, { pageNo, blank: BLANK[pageNo] || [] });
+  }, { pageNo, blank: BLANK[pageNo] || [], numFont });
 }
 
-async function shoot(pageNo, file) {
-  await filledSheet(pageNo);
+async function shoot(pageNo, file, numFont) {
+  await filledSheet(pageNo, numFont);
   await page.locator(".page").nth(pageNo - 1).screenshot({ path: file });
 }
 
 const sheet1 = path.join(out, "sheet1.png"), sheet9 = path.join(out, "sheet9.png");
 await shoot(1, sheet1);
 await shoot(9, sheet9);
+const sheets = [];
+for (let n = 1; n <= 9; n++) { const f = path.join(out, `sheet-all${n}.png`); await shoot(n, f, NUM_FONTS[n - 1]); sheets.push(f); }
 
 // 사진처럼 만들기: 바닥 위에 종이를 놓고 기울이고, 한쪽을 어둡게
 const photo = await browser.newPage({ viewport: { width: 1200, height: 1600 } });
@@ -82,6 +87,13 @@ const cases = {
   "bad-cropped": [sheet1, { bg: "#555", w: 1050, tf: "rotate(88deg)", shade: "none" }],
   "hard-lowjpeg": [sheet1, { bg: "#6d5d4c", w: 900, tf: "rotate(2deg)", shade: "none", q: 25 }],
 };
+// 1~9장 전부: 장마다 기울기와 조명을 조금씩 다르게
+for (let n = 1; n <= 9; n++) {
+  const r = (k) => Math.sin(n * 12.9898 + k) * 0.5;
+  cases[`all-p${n}`] = [sheets[n - 1], { bg: ["#6d5d4c", "#5b4b3c", "#404a52"][n % 3], w: 900 + r(1) * 80,
+    tf: `rotateX(${r(2) * 16}deg) rotateY(${r(3) * 10}deg) rotate(${r(4) * 20 + (n === 5 ? 180 : 0)}deg)`,
+    shade: n % 2 ? "linear-gradient(120deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.25))" : "none" }];
+}
 for (const [name, [sheet, t]] of Object.entries(cases)) await makePhoto(sheet, path.join(out, name + ".jpg"), t);
 fs.copyFileSync(path.join(out, "p1-tilted.jpg"), path.join(root, "cutter", "sample.jpg"));
 await browser.close();

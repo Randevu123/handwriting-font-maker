@@ -2,7 +2,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const CHARS = [...L.chars];
-const st = { src: null, det: null, quad: null, start: 0, warped: null, isSample: false, cuts: [], savedCut: false };
 
 // ================= 저장소: 이 브라우저 안의 IndexedDB =================
 // glyphs: 잘린 글자 하나하나 {id, char, png(데이터 URL), page, addedAt}
@@ -268,13 +267,17 @@ function openDetail(ch) {
   $("detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
-// ================= 사진으로 글자 넣기 (2단계 화면) =================
-function drawSource() {
-  const cv = $("view-src"), det = st.det;
+// ================= 사진으로 글자 넣기: 여러 장을 한 번에 =================
+// 사진 한 장 = item {id, name, det, warped, quad, start, page, auto, sure, cuts, error, sample}
+let items = [], itemSeq = 0, batchSaved = false;
+
+function drawSource(it, cv) {
+  const det = it.det;
   cv.width = det.w; cv.height = det.h;
   const ctx = cv.getContext("2d");
   ctx.drawImage(det.canvas, 0, 0);
-  const q = [0, 1, 2, 3].map((t) => st.quad[(st.start + t) % 4]);
+  if (!it.quad) return;
+  const q = [0, 1, 2, 3].map((t) => it.quad[(it.start + t) % 4]);
   const lw = Math.max(2, det.w / 300);
   ctx.strokeStyle = "#d23f2c"; ctx.fillStyle = "#d23f2c"; ctx.lineWidth = lw;
   ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke();
@@ -282,140 +285,244 @@ function drawSource() {
   ctx.font = `bold ${lw * 9}px sans-serif`;
   ctx.fillText("위", (q[0].x + q[1].x) / 2 - lw * 4, (q[0].y + q[1].y) / 2 + lw * 12);
 }
-function drawPage(count) {
-  const cv = $("view-page");
+function drawPage(it, cv, count) {
   cv.width = PW; cv.height = PH;
   const ctx = cv.getContext("2d"), im = ctx.createImageData(PW, PH);
-  for (let i = 0; i < st.warped.length; i++) {
-    const g = st.warped[i]; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = g; im.data[i * 4 + 3] = 255;
+  for (let i = 0; i < it.warped.length; i++) {
+    const g = it.warped[i]; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = g; im.data[i * 4 + 3] = 255;
   }
   ctx.putImageData(im, 0, 0);
   ctx.strokeStyle = "#d23f2c"; ctx.lineWidth = 3;
   for (let i = 0; i < count; i++) { const b = cellBox(i); ctx.strokeRect(b.x, b.y, b.s, b.s); }
 }
-function renderCuts() {
-  const pageNo = +$("page").value, thr = +$("thr").value / 100;
-  const chars = CHARS.slice((pageNo - 1) * PER_PAGE, pageNo * PER_PAGE);
-  drawPage(chars.length);
-  const wrap = $("glyphs");
-  wrap.replaceChildren();
-  st.cuts = [];
-  let filled = 0;
+
+// 사진 한 장의 칸을 자른다 (장 번호나 '글씨 남기는 정도'가 바뀌면 다시 부른다)
+function cutItem(it) {
+  it.cuts = []; it.empties = [];
+  if (!it.warped || !it.page) return;
+  const thr = +$("thr").value / 100;
+  const chars = CHARS.slice((it.page - 1) * PER_PAGE, it.page * PER_PAGE);
   chars.forEach((ch, i) => {
-    const cell = cutCell(st.warped, cellBox(i), thr);
-    const item = document.createElement("div");
-    item.className = "glyph" + (cell.empty ? " empty" : "");
-    const tile = document.createElement("div");
-    tile.className = "tile";
-    if (cell.empty) tile.textContent = "빈칸";
-    else { const c = glyphCanvas(cell); tile.append(c); st.cuts.push({ char: ch, canvas: c }); filled++; }
-    const name = document.createElement("div"); name.className = "name"; name.textContent = ch;
-    const no = document.createElement("div"); no.className = "no";
-    no.textContent = `${pageNo}장 ${Math.floor(i / L.cols) + 1}줄 ${i % L.cols + 1}칸`;
-    item.append(tile, name, no);
-    wrap.append(item);
+    const cell = cutCell(it.warped, cellBox(i), thr);
+    if (cell.empty) it.empties.push(i); else it.cuts.push({ char: ch, index: i, canvas: glyphCanvas(cell) });
   });
-  st.savedCut = false;
-  $("result-title").textContent = `잘린 글자: ${chars.length}칸 중 ${filled}칸에 글씨가 있습니다`;
-  $("result-hint").textContent = "각 글자 아래 이름이 잘린 글씨와 같은지 확인해 주세요. 이름이 모두 한 칸씩 밀려 있으면 위에서 장 번호를 다시 골라 주세요.";
-  renderSaveBar();
-  document.body.dataset.done = String(filled);
 }
-function renderSaveBar() {
+
+function renderItem(it) {
+  let card = document.getElementById("photo-" + it.id);
+  if (!card) {
+    card = document.createElement("article");
+    card.className = "photo panel";
+    card.id = "photo-" + it.id;
+    $("photos").append(card);
+  }
+  card.replaceChildren();
+  card.dataset.state = it.error ? "error" : it.warped ? "ok" : "busy";
+  card.dataset.page = it.page || "";
+  card.dataset.auto = it.auto || "";
+  card.dataset.empty = (it.empties || []).join(",");
+
+  const head = document.createElement("div"); head.className = "photo-head";
+  const thumb = document.createElement("canvas"); thumb.className = "thumb";
+  if (it.det) drawSource(it, thumb);
+  const info = document.createElement("div"); info.className = "photo-info";
+  const title = document.createElement("p"); title.className = "photo-title";
+  title.textContent = it.sample ? "예시 사진 (가짜 손글씨)" : `사진 ${it.no}${it.name ? " · " + it.name : ""}`;
+  info.append(title);
+
+  if (!it.warped) {
+    const p = document.createElement("p");
+    p.className = it.error ? "err" : "hint";
+    p.textContent = it.error || "처리하는 중입니다…";
+    info.append(p);
+  } else {
+    const row = document.createElement("div"); row.className = "row";
+    const lab = document.createElement("label"); lab.className = "page-pick";
+    lab.htmlFor = "page-" + it.id;
+    lab.textContent = "몇 번째 장:";
+    const sel = document.createElement("select"); sel.id = "page-" + it.id;
+    if (!it.page) sel.append(new Option("골라 주세요", ""));
+    for (let p = 1; p <= PAGES; p++) sel.append(new Option(`${p}장`, p));
+    sel.value = it.page || "";
+    sel.addEventListener("change", () => { it.page = +sel.value || null; it.manual = true; cutItem(it); renderItem(it); renderBatch(); });
+    lab.append(sel);
+    const tag = document.createElement("span"); tag.className = "tag";
+    if (it.manual) { tag.textContent = "직접 고름"; }
+    else if (it.auto && it.sure) { tag.textContent = "자동으로 읽음"; tag.dataset.kind = "ok"; }
+    else if (it.auto) { tag.textContent = "자동으로 읽었지만 확실하지 않음, 확인해 주세요"; tag.dataset.kind = "warn"; }
+    else { tag.textContent = "장 번호를 읽지 못했습니다. 골라 주세요"; tag.dataset.kind = "warn"; }
+    row.append(lab, tag);
+    info.append(row);
+    if (it.page) {
+      const total = Math.min(PER_PAGE, CHARS.length - (it.page - 1) * PER_PAGE);
+      const p = document.createElement("p"); p.className = "hint";
+      p.textContent = `${total}칸 중 ${it.cuts.length}칸에 글씨가 있습니다.`;
+      info.append(p);
+    }
+    const flip = document.createElement("button"); flip.type = "button"; flip.className = "btn small quiet";
+    flip.textContent = "거꾸로 펴졌으면 누르기";
+    flip.addEventListener("click", () => { it.start = (it.start + 2) % 4; rewarp(it); cutItem(it); renderItem(it); renderBatch(); });
+    info.append(flip);
+  }
+  head.append(thumb, info);
+  card.append(head);
+
+  if (it.warped && it.page) {
+    const det = document.createElement("details");
+    det.open = items.length === 1;
+    const sum = document.createElement("summary"); sum.textContent = "잘린 글자와 편 종이 보기";
+    const views = document.createElement("div"); views.className = "photo-body";
+    const pageCv = document.createElement("canvas"); pageCv.className = "pageview";
+    const chars = CHARS.slice((it.page - 1) * PER_PAGE, it.page * PER_PAGE);
+    const grid = document.createElement("div"); grid.className = "glyphs";
+    const byIndex = new Map(it.cuts.map((c) => [c.index, c]));
+    chars.forEach((ch, i) => {
+      const c = byIndex.get(i);
+      const item = document.createElement("div"); item.className = "glyph" + (c ? "" : " empty");
+      const tile = document.createElement("div"); tile.className = "tile";
+      if (c) { const img = new Image(); img.src = c.canvas.toDataURL(); img.alt = ""; tile.append(img); } else tile.textContent = "빈칸";
+      const name = document.createElement("div"); name.className = "name"; name.textContent = ch;
+      const no = document.createElement("div"); no.className = "no";
+      no.textContent = `${Math.floor(i / L.cols) + 1}줄 ${i % L.cols + 1}칸`;
+      item.append(tile, name, no); grid.append(item);
+    });
+    // 편 종이 그림은 펼칠 때만 그린다 (사진이 많으면 느려지지 않게)
+    const paint = () => { if (!pageCv.width || pageCv.width === 300) drawPage(it, pageCv, chars.length); };
+    det.addEventListener("toggle", () => { if (det.open) paint(); });
+    if (det.open) paint();
+    const cap = document.createElement("p"); cap.className = "hint";
+    cap.textContent = "이름이 모두 한 칸씩 밀려 있으면 위에서 장 번호를 다시 골라 주세요. 빨간 네모 안이 잘라 낸 부분입니다.";
+    views.append(cap, grid, pageCv);
+    det.append(sum, views);
+    card.append(det);
+  }
+}
+
+function renderBatch() {
+  const ready = items.filter((it) => it.warped && it.page && !it.sample);
+  const needPage = items.filter((it) => it.warped && !it.page).length;
+  const failed = items.filter((it) => it.error).length;
+  const glyphs = ready.reduce((a, it) => a + it.cuts.length, 0);
   const btn = $("save-cuts"), note = $("save-note");
-  const n = st.cuts.length;
-  if (st.isSample) { btn.disabled = true; btn.textContent = "예시는 모음에 넣을 수 없습니다"; note.textContent = "내 사진을 고르면 이 버튼으로 글자를 모을 수 있습니다."; return; }
-  if (st.savedCut) { btn.disabled = true; btn.textContent = "모음에 넣었습니다"; return; }
-  const dup = st.cuts.filter((c) => col.byChar.has(c.char)).length;
-  btn.disabled = !n;
-  btn.textContent = `글자 ${n}개를 모음에 넣기`;
-  note.textContent = dup ? `그중 ${dup}개는 이미 모인 글자입니다. 넣으면 후보로 추가되고, '모인 글자'에서 어느 쪽을 쓸지 고를 수 있습니다.` : "넣은 글자는 이 브라우저에 저장되어 껐다 켜도 남아 있습니다.";
+  $("save-box").hidden = !items.length;
+  const pageCount = new Map();
+  for (const it of ready) pageCount.set(it.page, (pageCount.get(it.page) || 0) + 1);
+  const twice = [...pageCount].filter(([, n]) => n > 1).map(([p]) => `${p}장`);
+  const msgs = [];
+  if (items.some((it) => it.sample)) msgs.push("예시 사진은 모음에 넣지 않습니다.");
+  if (needPage) msgs.push(`장 번호를 골라야 하는 사진이 ${needPage}장 있습니다. 고르지 않으면 넣지 않습니다.`);
+  if (failed) msgs.push(`모서리를 찾지 못한 사진 ${failed}장은 빼고 넣습니다.`);
+  if (twice.length) msgs.push(`${twice.join(", ")}이 두 번 이상 있습니다. 같은 글자는 후보로 쌓입니다.`);
+  const dup = ready.reduce((a, it) => a + it.cuts.filter((c) => col.byChar.has(c.char)).length, 0);
+  if (dup) msgs.push(`이미 모인 글자 ${dup}개는 후보로 추가되고, '모인 글자'에서 어느 쪽을 쓸지 고를 수 있습니다.`);
+  if (batchSaved) { btn.disabled = true; btn.textContent = "모음에 넣었습니다"; return; }
+  btn.disabled = !glyphs;
+  btn.textContent = glyphs ? `사진 ${ready.length}장의 글자 ${glyphs}개를 모음에 넣기` : "넣을 글자가 없습니다";
+  note.textContent = msgs.join(" ");
 }
-async function saveCuts() {
-  if (st.isSample || st.savedCut || !st.cuts.length) return;
-  const page = +$("page").value, now = Date.now();
-  const items = st.cuts.map((c) => ({ char: c.char, png: c.canvas.toDataURL("image/png"), page, addedAt: now }));
+
+async function saveBatch() {
+  const ready = items.filter((it) => it.warped && it.page && !it.sample);
+  if (batchSaved || !ready.length) return;
+  const now = Date.now();
+  const list = ready.flatMap((it) => it.cuts.map((c) => ({ char: c.char, png: c.canvas.toDataURL("image/png"), page: it.page, addedAt: now })));
   $("save-cuts").disabled = true;
   try {
-    const dup = await addGlyphs(items);
-    st.savedCut = true;
+    const dup = await addGlyphs(list);
+    batchSaved = true;
     await askPersist();
     renderAll();
-    $("save-note").textContent = `${items.length}개를 넣었습니다.${dup ? ` ${dup}개는 이미 있던 글자라 '고를 글자'에 표시했습니다.` : ""} '모인 글자' 탭에서 확인할 수 있습니다.`;
+    $("save-note").textContent = `${list.length}개를 넣었습니다.${dup ? ` 그중 ${dup}자는 이미 있던 글자라 '고를 글자'에 표시했습니다.` : ""} '모인 글자' 탭에서 확인할 수 있습니다.`;
+    $("save-note").dataset.kind = "ok";
   } catch {
     $("save-cuts").disabled = false;
     $("save-note").textContent = "이 브라우저에 저장하지 못했습니다. 사생활 보호(시크릿) 모드라면 일반 창에서 열어 주세요.";
   }
 }
+
 function setStatus(text, kind) { const s = $("status"); s.textContent = text; s.dataset.kind = kind || ""; }
-function redoWarp() {
-  const scale = st.src.w / st.det.w;
-  st.warped = warp(st.src, mapFor(st.quad, st.start, st.src, scale));
-  drawSource();
-  renderCuts();
-}
-async function processBlob(blob, isSample) {
-  st.isSample = isSample;
-  $("sample-note").hidden = !isSample;
-  document.body.dataset.done = "";
-  setStatus("사진을 읽는 중입니다…");
-  await new Promise((r) => setTimeout(r, 30));
+function rewarp(it) { it.warped = warp(it.src, mapFor(it.quad, it.start, it.src, it.src.w / it.det.w)); }
+
+async function processOne(blob, it) {
   try {
     const url = URL.createObjectURL(blob);
     const img = new Image(); img.src = url;
     try { await img.decode(); } finally { URL.revokeObjectURL(url); }
-    st.src = toGray(img, MAX_SRC, false);
-    st.det = toGray(img, DET, true);
-  } catch (e) {
-    setStatus("사진 파일을 열지 못했습니다. JPG나 PNG 사진을 골라 주세요. 아이폰 사진이면 카메라 설정에서 '높은 호환성'으로 찍어 보세요.", "error");
-    document.body.dataset.done = "error";
+    it.src = toGray(img, MAX_SRC, false);
+    it.det = toGray(img, DET, true);
+  } catch {
+    it.error = "사진 파일을 열지 못했습니다. JPG나 PNG 사진을 골라 주세요. 아이폰 사진이면 카메라 설정에서 '높은 호환성'으로 찍어 보세요.";
     return;
   }
-  setStatus("모서리 표시를 찾는 중입니다…");
-  await new Promise((r) => setTimeout(r, 30));
-  const blobs = findBlobs(st.det);
-  let quad = null;
+  const blobs = findBlobs(it.det);
   for (const q of blobs.length >= 4 ? quadCandidates(blobs) : []) {
-    const start = chooseStart(q, st.det);
-    if (checkQuad(q, start, st.det)) { quad = q; st.start = start; break; }
+    const start = chooseStart(q, it.det);
+    if (checkQuad(q, start, it.det)) { it.quad = q; it.start = start; break; }
   }
-  if (!quad) {
-    $("check").hidden = true; $("result").hidden = true;
-    setStatus(`네 모서리의 검은 네모를 찾지 못했습니다(찾은 후보 ${blobs.length}개). 네 모서리가 모두 보이게, 그림자 없이 위에서 다시 찍어 주세요.`, "error");
-    document.body.dataset.done = "error";
+  if (!it.quad) {
+    it.error = `네 모서리의 검은 네모를 찾지 못했습니다(찾은 후보 ${blobs.length}개). 네 모서리가 모두 보이게, 그림자 없이 위에서 다시 찍어 주세요.`;
+    it.src = null;
     return;
   }
-  st.quad = quad;
-  redoWarp();
-  $("check").hidden = false; $("result").hidden = false;
-  setStatus(isSample ? "예시 사진을 잘랐습니다." : "다 잘랐습니다. 아래에서 확인한 뒤 '모음에 넣기'를 눌러 주세요.", "ok");
+  rewarp(it);
+  let read = readPageNo(it.warped);
+  if (!read) { it.start = (it.start + 2) % 4; rewarp(it); read = readPageNo(it.warped); if (!read) { it.start = (it.start + 2) % 4; rewarp(it); } }
+  it.src = null; // 원본 크기 사진은 더 쓰지 않으므로 메모리에서 뺀다
+  if (read) { it.page = read.page; it.auto = read.page; it.sure = read.sure; }
+  cutItem(it);
 }
+
+async function processFiles(files, isSample) {
+  // 새로 고르면 이전 목록은 비운다 (넣지 않은 사진은 버려짐)
+  items = []; batchSaved = false;
+  $("photos").replaceChildren();
+  $("save-note").dataset.kind = "";
+  document.body.dataset.done = "";
+  const list = [...files];
+  list.forEach((f, i) => items.push({ id: ++itemSeq, no: i + 1, name: isSample ? "" : f.name || "", sample: isSample, start: 0 }));
+  items.forEach(renderItem);
+  renderBatch();
+  for (let i = 0; i < list.length; i++) {
+    setStatus(`사진 ${list.length}장 중 ${i + 1}번째를 처리하는 중입니다…`);
+    await new Promise((r) => setTimeout(r, 30));
+    await processOne(list[i], items[i]);
+    renderItem(items[i]);
+    renderBatch();
+  }
+  const ok = items.filter((it) => it.warped).length;
+  const pages = items.filter((it) => it.page).map((it) => it.page).sort((a, b) => a - b);
+  if (!ok) setStatus("사진에서 양식을 찾지 못했습니다. 아래 안내를 보고 다시 찍어 주세요.", "error");
+  else if (isSample) setStatus("예시 사진을 잘랐습니다. 내 사진은 '양식 사진 고르기'로 여러 장을 한 번에 고를 수 있습니다.", "ok");
+  else setStatus(`사진 ${list.length}장을 처리했습니다${pages.length ? ` (${pages.map((p) => p + "장").join(", ")})` : ""}. 확인한 뒤 아래 '모음에 넣기'를 눌러 주세요.`, "ok");
+  document.body.dataset.done = ok ? String(ok) : "error";
+}
+
 function dataUrlToBlob(u) {
   const [head, b64] = u.split(","), bin = atob(b64), arr = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   return new Blob([arr], { type: head.slice(5, head.indexOf(";")) });
 }
-function runSample() { $("page").value = "1"; processBlob(dataUrlToBlob(SAMPLE), true); }
+function runSample() { processFiles([dataUrlToBlob(SAMPLE)], true); }
 
 // ================= 탭과 시작 =================
 function showTab(name) {
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
   for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
   try { localStorage.setItem("tab", name); } catch {}
-  if (name === "add" && !st.warped && SAMPLE.startsWith("data:")) runSample();
+  if (name === "add" && !items.length && SAMPLE.startsWith("data:")) runSample();
 }
-function renderAll() { renderStatus(); renderBackupState(); if (st.warped) renderSaveBar(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
+function renderAll() { renderStatus(); renderBackupState(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
 
-for (let p = 1; p <= PAGES; p++) $("page").append(new Option(`${p}장`, p));
 const showThr = () => { $("thr-val").textContent = $("thr").value; };
 showThr();
 let thrTimer = 0;
-$("thr").addEventListener("input", () => { showThr(); clearTimeout(thrTimer); if (st.warped) thrTimer = setTimeout(renderCuts, 120); });
-$("page").addEventListener("change", () => { if (st.warped) renderCuts(); });
-$("file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) processBlob(f, false); e.target.value = ""; });
-$("flip").addEventListener("click", () => { if (st.quad) { st.start = (st.start + 2) % 4; redoWarp(); } });
+$("thr").addEventListener("input", () => {
+  showThr(); clearTimeout(thrTimer);
+  thrTimer = setTimeout(() => { if (batchSaved) return; items.forEach((it) => { cutItem(it); renderItem(it); }); renderBatch(); }, 150);
+});
+$("file").addEventListener("change", (e) => { const fs = e.target.files; if (fs && fs.length) processFiles(fs, false); e.target.value = ""; });
 $("sample").addEventListener("click", runSample);
-$("save-cuts").addEventListener("click", saveCuts);
+$("save-cuts").addEventListener("click", saveBatch);
 $("backup-save").addEventListener("click", saveBackup);
 $("backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadBackup(f); e.target.value = ""; });
 $("detail-close").addEventListener("click", () => { $("detail").hidden = true; detailChar = null; });

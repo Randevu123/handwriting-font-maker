@@ -18,27 +18,40 @@ const page = await browser.newPage({ viewport: { width: 820, height: 1200 } });
 const requests = [];
 page.on("request", (r) => { if (!r.url().startsWith("file:") && !r.url().startsWith("data:") && !r.url().startsWith("blob:")) requests.push(r.url()); });
 await page.goto("file://" + path.join(root, "cutter", "index.html"));
+await page.waitForFunction(() => document.body.dataset.ready === "1");
+await page.click("#tab-add");
 await page.waitForFunction(() => document.body.dataset.done && document.body.dataset.done !== "");
 
 let failed = 0;
-for (const [name, pageNo, expect] of CASES) {
+const cards = () => page.$$eval("article.photo", (cs) => cs.map((c) => ({ state: c.dataset.state, page: +c.dataset.page || null, auto: +c.dataset.auto || null, empty: c.dataset.empty })));
+async function upload(files) {
   await page.evaluate(() => { document.body.dataset.done = ""; });
-  await page.selectOption("#page", String(pageNo));
-  await page.setInputFiles("#file", path.join(root, "tests", "photos", name + ".jpg"));
   const t0 = Date.now();
-  await page.waitForFunction(() => document.body.dataset.done !== "", null, { timeout: 30000 });
-  const ms = Date.now() - t0;
-  const r = await page.evaluate(() => ({
-    done: document.body.dataset.done,
-    empty: [...document.querySelectorAll(".glyph")].flatMap((g, i) => (g.classList.contains("empty") ? [i] : [])),
-    status: document.getElementById("status").textContent,
-  }));
-  const want = expect === "error" ? "모서리 못 찾음" : BLANK[pageNo].join(",");
-  const ok = expect === "error" ? r.done === "error" : r.empty.join(",") === want;
+  await page.setInputFiles("#file", files.map((n) => path.join(root, "tests", "photos", n + ".jpg")));
+  await page.waitForFunction(() => document.body.dataset.done !== "", null, { timeout: 60000 });
+  return Date.now() - t0;
+}
+for (const [name, pageNo, expect] of CASES) {
+  const ms = await upload([name]);
+  const [c] = await cards();
+  let ok, got;
+  if (expect === "error") { ok = c.state === "error"; got = c.state; }
+  else { ok = c.state === "ok" && c.auto === pageNo && c.empty === BLANK[pageNo].join(","); got = `장 ${c.auto}, 빈칸 [${c.empty}]`; }
   if (!ok) failed++;
-  console.log(`${ok ? "OK  " : "FAIL"} ${name}: 빈칸 [${r.empty}] (기대 [${want}]) 채워진 칸 ${r.done}, ${ms}ms - ${r.status}`);
+  console.log(`${ok ? "OK  " : "FAIL"} ${name}: ${got} (기대 ${expect === "error" ? "모서리 못 찾음" : `장 ${pageNo}, 빈칸 [${BLANK[pageNo]}]`}) ${ms}ms`);
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name + ".png"), fullPage: true });
 }
+
+// 1~9장을 한 번에 (순서를 섞어서)
+const order = [5, 2, 9, 1, 7, 3, 8, 4, 6];
+const ms = await upload(order.map((n) => `all-p${n}`));
+const got = (await cards()).map((c) => c.auto);
+const ok = got.join(",") === order.join(",");
+if (!ok) failed++;
+console.log(`${ok ? "OK  " : "FAIL"} 9장 한꺼번에 (글꼴·기울기 제각각, 5장은 거꾸로): 읽은 장 [${got}] (기대 [${order}]) ${ms}ms`);
+const btn = await page.$eval("#save-cuts", (b) => b.textContent);
+console.log(`     저장 버튼: ${btn}`);
+if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "batch.png"), fullPage: true });
 console.log(requests.length ? `FAIL 외부 요청 발생: ${requests}` : "OK   외부로 나간 요청 없음");
 await browser.close();
 process.exit(failed || requests.length ? 1 : 0);

@@ -29,9 +29,10 @@ const num = (page, id) => page.$eval("#" + id, (e) => +e.textContent);
 async function addPhoto(page, name, pageNo) {
   await page.click("#tab-add");
   await page.evaluate(() => { document.body.dataset.done = ""; });
-  await page.selectOption("#page", String(pageNo));
   await page.setInputFiles("#file", photo(name));
   await page.waitForFunction(() => document.body.dataset.done && document.body.dataset.done !== "");
+  const auto = await page.$eval("article.photo", (c) => +c.dataset.auto);
+  if (auto !== pageNo) throw new Error(`${name}: 장 번호를 ${auto}로 읽음 (기대 ${pageNo})`);
   await page.click("#save-cuts");
   await page.waitForFunction(() => /넣었습니다/.test(document.getElementById("save-note").textContent));
   await page.click("#tab-status");
