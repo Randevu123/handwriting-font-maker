@@ -587,12 +587,13 @@ const pv = { key: "", building: null, family: null, chars: new Set(), aiChars: n
 const placedCache = new Map();
 async function placeMany(list, onProgress) {
   const todo = list.filter((g) => !placedCache.has(g.char + hash(g.png)));
-  for (let i = 0; i < todo.length; i += 200) {
-    const part = todo.slice(i, i + 200);
+  // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
+  for (let i = 0; i < todo.length; i += 400) {
+    const part = todo.slice(i, i + 400);
     const set = await buildGlyphSet(part);
     const byCh = new Map(set.map((p) => [p.ch, p]));
     for (const g of part) placedCache.set(g.char + hash(g.png), byCh.get(g.char) || null);
-    if (onProgress) onProgress(Math.min(i + 200, todo.length), todo.length);
+    if (onProgress) onProgress(Math.min(i + 400, todo.length), todo.length);
   }
   return list.map((g) => placedCache.get(g.char + hash(g.png))).filter(Boolean);
 }

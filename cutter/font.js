@@ -232,8 +232,16 @@ function buildTTF(set, name) {
   for (const o of loca) locaB.u32(o);
 
   // cmap: 글자 코드 → 글리프 번호 (포맷 4, 글자마다 한 구간)
+  // 코드와 글리프 번호가 함께 1씩 늘어나는 글자들은 한 구간으로 묶는다
+  // (글자마다 한 구간이면 한글 1만 자에서 표 길이가 16비트를 넘는다)
   const map = [[32, 1], ...chars.map((g, i) => [g.ch.codePointAt(0), i + 2])];
-  const segs = map.map(([c, gid]) => ({ s: c, e: c, d: (gid - c + 65536) % 65536 })).concat([{ s: 0xffff, e: 0xffff, d: 1 }]);
+  const segs = [];
+  for (const [c, gid] of map) {
+    const d = (gid - c + 65536) % 65536, last = segs[segs.length - 1];
+    if (last && c === last.e + 1 && d === last.d) last.e = c;
+    else segs.push({ s: c, e: c, d });
+  }
+  segs.push({ s: 0xffff, e: 0xffff, d: 1 });
   const segX2 = segs.length * 2, sr = 2 * 2 ** Math.floor(Math.log2(segs.length));
   const sub = new Buf().u16(4).u16(16 + segs.length * 8).u16(0).u16(segX2).u16(sr).u16(Math.log2(sr / 2)).u16(segX2 - sr);
   for (const g of segs) sub.u16(g.e);

@@ -55,10 +55,28 @@ def to_model_image(ink, canvas):
     return (np.asarray(gray, np.float32) / 255 - 0.5) / 0.5  # 학습 때처럼 -1~1
 
 
-def model_image_to_png(arr):
-    """모델 출력(-1~1, 흰 바탕 검은 글씨) → 앱 형식의 투명 바탕 PNG 데이터 URL"""
+def pick_threshold(refs_model, outs):
+    """AI 글자의 획 굵기를 직접 쓴 글자와 맞춘다.
+    직접 쓴 글자의 평균 잉크 면적과 같아지는 밝기 기준을 고른다 (모델은 두꺼운 펜 글씨로 배웠다)"""
+    def fill(dark):
+        # 글자 자신의 테두리 상자 안에서 잉크가 차지하는 비율 (글자 크기와 상관없는 획 굵기 척도)
+        ys, xs = np.nonzero(dark)
+        return dark[ys.min():ys.max() + 1, xs.min():xs.max() + 1].mean() if len(xs) else 0
+    want = float(np.median([fill(m < 0) for m in refs_model]))
+    grays = [np.clip((o + 1) / 2, 0, 1) for o in list(outs.values())[:600]]
+    best, gap = 0.5, 1e9
+    for t in np.linspace(0.1, 0.9, 81):
+        cov = float(np.median([fill(g < t) for g in grays]))
+        if abs(cov - want) < gap:
+            best, gap = float(t), abs(cov - want)
+    return best, want
+
+
+def model_image_to_png(arr, t=0.5):
+    """모델 출력(-1~1, 흰 바탕 검은 글씨) → 앱 형식의 투명 바탕 PNG 데이터 URL
+    t: 이 밝기보다 어두우면 획으로 본다 (pick_threshold가 고른 값)"""
     gray = np.clip((arr + 1) / 2, 0, 1)
-    ink = np.clip((0.85 - gray) / 0.6, 0, 1)  # 옅은 번짐은 지우고 획은 또렷하게
+    ink = np.clip((t + 0.1 - gray) / 0.2, 0, 1)
     rgba = np.zeros((SIZE, SIZE, 4), np.uint8)
     rgba[:, :, :3] = (22, 24, 26)
     rgba[:, :, 3] = (ink * 255).astype(np.uint8)
@@ -137,8 +155,10 @@ def main():
             if done % 1024 < args.batch or done == len(targets):
                 print(f"  {done}/{len(targets)} ({time.time() - t0:.0f}초)")
 
+    t, want = pick_threshold([to_model_image(refs[c], canvas) for c in chars], outs)
+    print(f"획 굵기 맞춤: 밝기 기준 {t:.2f} (직접 쓴 글자는 글자 상자의 {want:.1%}가 잉크)")
     now = int(time.time() * 1000)
-    glyphs = [{"char": c, "png": model_image_to_png(o), "page": 0, "addedAt": now, "picked": True, "ai": True} for c, o in outs.items()]
+    glyphs = [{"char": c, "png": model_image_to_png(o, t), "page": 0, "addedAt": now, "picked": True, "ai": True} for c, o in outs.items()]
     Path(args.out).write_text(json.dumps({"format": "handwriting-font-maker-backup", "version": 1,
                                           "createdAt": time.strftime("%Y-%m-%dT%H:%M:%S"), "ai": "dmfont",
                                           "glyphs": glyphs}, ensure_ascii=False), encoding="utf-8")
@@ -154,7 +174,8 @@ def main():
             a = Image.fromarray(((to_model_image(refs[c], canvas) + 1) / 2 * 255).astype(np.uint8))
             sheet.paste(a, ((k % 12) * cell, (k // 12) * cell))
         for k, c in enumerate(show_gen):
-            a = Image.fromarray((np.clip((outs[c] + 1) / 2, 0, 1) * 255).astype(np.uint8))
+            ink = np.clip((t + 0.1 - np.clip((outs[c] + 1) / 2, 0, 1)) / 0.2, 0, 1)
+            a = Image.fromarray(((1 - ink) * 255).astype(np.uint8))
             sheet.paste(a, ((k % 12) * cell, (2 + k // 12) * cell))
         sheet.save(args.preview)
         print(f"미리보기: {args.preview} (위 2줄 직접 쓴 글자, 아래 2줄 AI가 만든 글자: {''.join(show_gen)})")

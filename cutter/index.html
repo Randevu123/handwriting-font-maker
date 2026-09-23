@@ -1098,8 +1098,16 @@ function buildTTF(set, name) {
   for (const o of loca) locaB.u32(o);
 
   // cmap: 글자 코드 → 글리프 번호 (포맷 4, 글자마다 한 구간)
+  // 코드와 글리프 번호가 함께 1씩 늘어나는 글자들은 한 구간으로 묶는다
+  // (글자마다 한 구간이면 한글 1만 자에서 표 길이가 16비트를 넘는다)
   const map = [[32, 1], ...chars.map((g, i) => [g.ch.codePointAt(0), i + 2])];
-  const segs = map.map(([c, gid]) => ({ s: c, e: c, d: (gid - c + 65536) % 65536 })).concat([{ s: 0xffff, e: 0xffff, d: 1 }]);
+  const segs = [];
+  for (const [c, gid] of map) {
+    const d = (gid - c + 65536) % 65536, last = segs[segs.length - 1];
+    if (last && c === last.e + 1 && d === last.d) last.e = c;
+    else segs.push({ s: c, e: c, d });
+  }
+  segs.push({ s: 0xffff, e: 0xffff, d: 1 });
   const segX2 = segs.length * 2, sr = 2 * 2 ** Math.floor(Math.log2(segs.length));
   const sub = new Buf().u16(4).u16(16 + segs.length * 8).u16(0).u16(segX2).u16(sr).u16(Math.log2(sr / 2)).u16(segX2 - sr);
   for (const g of segs) sub.u16(g.e);
@@ -1743,12 +1751,13 @@ const pv = { key: "", building: null, family: null, chars: new Set(), aiChars: n
 const placedCache = new Map();
 async function placeMany(list, onProgress) {
   const todo = list.filter((g) => !placedCache.has(g.char + hash(g.png)));
-  for (let i = 0; i < todo.length; i += 200) {
-    const part = todo.slice(i, i + 200);
+  // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
+  for (let i = 0; i < todo.length; i += 400) {
+    const part = todo.slice(i, i + 400);
     const set = await buildGlyphSet(part);
     const byCh = new Map(set.map((p) => [p.ch, p]));
     for (const g of part) placedCache.set(g.char + hash(g.png), byCh.get(g.char) || null);
-    if (onProgress) onProgress(Math.min(i + 200, todo.length), todo.length);
+    if (onProgress) onProgress(Math.min(i + 400, todo.length), todo.length);
   }
   return list.map((g) => placedCache.get(g.char + hash(g.png))).filter(Boolean);
 }
