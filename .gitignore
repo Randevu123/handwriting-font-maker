@@ -1,0 +1,9 @@
+# 손글씨 사진은 가족 자료라서 저장소에 올리지 않는다
+photos/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.HEIC
+*.JPG
+*.PNG
