@@ -177,6 +177,8 @@
   .ed-zoom { gap: 6px; align-items: center; } #ed-zoom-val { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; }
   @media (pointer: coarse) { .ed-keys { display: none; } }
   .ed-size { min-width: 140px; flex: 1; }
+  .ai-edit-field input { width: 6em; font: inherit; font-size: 20px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+  #pv-out .ai { cursor: pointer; }
   #rw-msg[data-kind="ok"], #blank-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
   #rw-msg[data-kind="error"], #blank-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
 
@@ -219,6 +221,17 @@
       <p id="bar-label"></p>
       <p class="hint" id="ai-line" hidden>AI가 만든 글자 <b id="ai-count">0</b>자도 있습니다. 직접 쓴 글자가 없는 자리에만 쓰입니다.
         <button class="btn small quiet" id="ai-clear" type="button">AI 글자 모두 지우기</button></p>
+      <div class="stack" id="ai-edit" hidden>
+        <div class="row">
+          <label class="field ai-edit-field" for="ai-edit-char">AI 글자 고치기
+            <input id="ai-edit-char" type="text" maxlength="2" placeholder="예: 뷁" autocomplete="off">
+          </label>
+          <button class="btn small" id="ai-edit-go" type="button">고치기</button>
+        </div>
+        <p class="hint" style="margin:0">미리보기 탭에서 파란 밑줄 글자를 눌러도 바로 고칠 수 있습니다.</p>
+        <p class="hint" id="ai-edit-msg" role="status" style="margin:0"></p>
+        <div id="ai-fixed-row" hidden><span class="hint">고친 AI 글자 (눌러서 다시 고치기)</span><div class="chips" id="ai-fixed"></div></div>
+      </div>
       <ul class="pages" id="pages" aria-label="장별 모인 글자"></ul>
       <div class="notice" id="choice-box" hidden style="margin-top:14px">
         <span>같은 글자를 두 번 이상 모은 것이 있습니다. 후보를 나란히 보고 마음에 드는 글씨를 골라 주세요. 하나를 고르면 다음 글자로 넘어갑니다.</span>
@@ -372,7 +385,7 @@
       </label>
       <div class="sheet-out"><p id="pv-out" aria-live="polite"></p></div>
       <p class="hint"><span class="swatch" aria-hidden="true"></span> 주황색 밑줄 글자는 아직 모으지 않은 글자라서 기본 글꼴로 보입니다.</p>
-      <p class="hint" id="pv-ai-legend" hidden><span class="swatch ai" aria-hidden="true"></span> 파란 밑줄 글자는 AI가 만든 글자입니다.</p>
+      <p class="hint" id="pv-ai-legend" hidden><span class="swatch ai" aria-hidden="true"></span> 파란 밑줄 글자는 AI가 만든 글자입니다. 누르면 고칠 수 있습니다.</p>
       <div class="row" id="pv-ai-box" hidden>
         <label class="check" for="pv-use-ai"><input id="pv-use-ai" type="checkbox" checked> AI가 만든 글자도 쓰기 (미리보기와 글꼴 파일)</label>
         <label class="check" for="pv-mark-ai"><input id="pv-mark-ai" type="checkbox" checked> AI 글자에 파란 밑줄</label>

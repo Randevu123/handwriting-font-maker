@@ -97,10 +97,11 @@ async function askPersist() {
 const BACKUP_FORMAT = "handwriting-font-maker-backup";
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 
+const pngOrNull = (v) => (typeof v === "string" && v.startsWith("data:image/png") ? v : null);
 function buildBackup() {
   const glyphs = [];
-  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id });
-  for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true });
+  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}) });
+  for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true, ...(g.orig ? { orig: g.orig } : {}) });
   return { format: BACKUP_FORMAT, version: 1, createdAt: new Date().toISOString(), totalChars: CHARS.length, glyphs };
 }
 
@@ -143,13 +144,16 @@ async function loadBackup(file) {
   // AI가 만든 글자: 한글 완성형이면 받고, 같은 글자의 예전 AI 글자는 바꾼다
   const isHangul = (c) => typeof c === "string" && c.length === 1 && c >= "가" && c <= "힣";
   const aiNew = data.glyphs.filter((g) => g.ai && isHangul(g.char) && typeof g.png === "string" && g.png.startsWith("data:image/png"));
+  let aiKept = 0;
   if (aiNew.length) {
     backupMsg(`AI가 만든 글자 ${aiNew.length}자를 넣는 중입니다…`);
     await tx("glyphs", "readwrite", (g) => {
       for (const it of aiNew) {
-        const old = col.ai.get(it.char);
+        const old = col.ai.get(it.char), orig = pngOrNull(it.orig);
+        // 손으로 고친 AI 글자는 새로 만든 AI 글자로 덮지 않는다 (고친 것이 담긴 백업이면 그것으로 바꾼다)
+        if (old && old.orig && !orig) { aiKept++; continue; }
         if (old) g.delete(old.id);
-        g.add({ char: it.char, png: it.png, page: 0, addedAt: it.addedAt || Date.now(), ai: true });
+        g.add({ char: it.char, png: it.png, page: 0, addedAt: it.addedAt || Date.now(), ai: true, ...(orig ? { orig } : {}) });
       }
     });
     await loadCollection();
@@ -163,7 +167,8 @@ async function loadBackup(file) {
     const ids = [];
     await tx(["glyphs", "picks"], "readwrite", (g, p) => {
       for (const it of fresh) {
-        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now() });
+        const orig = pngOrNull(it.orig);
+        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig } : {}) });
         r.onsuccess = () => {
           ids.push(r.result);
           // 후보가 하나뿐이면 그것을, 여럿이면 백업에서 고른 것만 쓴다 (안 고른 글자는 계속 '고를 글자')
@@ -175,7 +180,7 @@ async function loadBackup(file) {
     });
     await loadCollection();
   }
-  backupMsg(`백업에서 글자 ${fresh.length}개를 불러왔습니다.${aiNew.length ? ` AI가 만든 글자 ${aiNew.length}자도 넣었습니다.` : ""}${skipped ? ` ${skipped}개는 이미 있던 것과 같아서 건너뛰었습니다.` : ""}`, "ok");
+  backupMsg(`백업에서 글자 ${fresh.length}개를 불러왔습니다.${aiNew.length ? ` AI가 만든 글자 ${aiNew.length - aiKept}자도 넣었습니다.` : ""}${aiKept ? ` 손으로 고친 AI 글자 ${aiKept}자는 고친 그대로 두었습니다.` : ""}${skipped ? ` ${skipped}개는 이미 있던 것과 같아서 건너뛰었습니다.` : ""}`, "ok");
   renderAll();
 }
 
@@ -212,6 +217,17 @@ function renderStatus() {
   $("bar-label").textContent = `${CHARS.length}자 중 ${got}자 (${Math.floor((got / CHARS.length) * 100)}%)`;
   $("ai-line").hidden = !col.ai.size;
   $("ai-count").textContent = col.ai.size.toLocaleString("ko-KR");
+  $("ai-edit").hidden = !col.ai.size;
+  const fixed = [...col.ai.values()].filter((g) => g.orig).map((g) => g.char).sort();
+  const box = $("ai-fixed");
+  box.replaceChildren();
+  $("ai-fixed-row").hidden = !fixed.length;
+  for (const ch of fixed) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip rw-chip";
+    b.textContent = ch; b.setAttribute("aria-label", `고친 AI 글자 ${ch} 다시 고치기`);
+    b.addEventListener("click", () => editAI(ch));
+    box.append(b);
+  }
   // 장별 진행: 다음에 어느 장을 찍으면 좋은지 보인다
   const pages = $("pages");
   pages.replaceChildren();
@@ -681,7 +697,14 @@ function renderPreview() {
     if (/\s/.test(ch) || (pv.chars.has(ch) && !(isAI && markAI))) { run += ch; if (isAI && !aiUsed.includes(ch)) aiUsed.push(ch); continue; }
     flush();
     const sp = document.createElement("span"); sp.textContent = ch;
-    if (pv.chars.has(ch)) { sp.className = "ai"; if (!aiUsed.includes(ch)) aiUsed.push(ch); }
+    if (pv.chars.has(ch)) {
+      // AI 글자는 눌러서 바로 고칠 수 있다
+      sp.className = "ai"; sp.tabIndex = 0; sp.setAttribute("role", "button"); sp.title = "눌러서 고치기";
+      sp.setAttribute("aria-label", `AI 글자 ${ch} 고치기`);
+      sp.addEventListener("click", () => editAI(ch, "preview"));
+      sp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); editAI(ch, "preview"); } });
+      if (!aiUsed.includes(ch)) aiUsed.push(ch);
+    }
     else { sp.className = "missing"; if (!missing.includes(ch)) missing.push(ch); }
     out.append(sp);
   }
@@ -791,7 +814,15 @@ const ed = { ch: null, g: null, tool: "pencil", hist: [], redo: [], drawing: fal
              data: null, orig: null, zoom: 1, pan: null };
 let edTool = "pencil";
 async function loadImg(src) { const img = new Image(); img.src = src; await img.decode(); return img; }
-async function openEditor(ch, g) {
+// AI가 만든 글자 고치기. back: 저장하거나 닫은 뒤 돌아갈 탭
+function editAI(ch, back) {
+  const g = col.ai.get(ch);
+  if (!g) return false;
+  if (back) showTab("status");
+  openEditor(ch, g, back);
+  return true;
+}
+async function openEditor(ch, g, back = null) {
   const img = await loadImg(g.png);
   const data = document.createElement("canvas");
   data.width = img.naturalWidth; data.height = img.naturalHeight;
@@ -802,8 +833,8 @@ async function openEditor(ch, g) {
   orig.width = data.width; orig.height = data.height;
   const oc = orig.getContext("2d");
   oc.drawImage(o, 0, 0); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#e0584a"; oc.fillRect(0, 0, orig.width, orig.height);
-  Object.assign(ed, { ch, g, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, last: null, hover: null, zoom: 1 });
-  $("ed-title").textContent = `"${ch}" 고치기`;
+  Object.assign(ed, { ch, g, back, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, last: null, hover: null, zoom: 1 });
+  $("ed-title").textContent = `"${ch}" 고치기${g.ai ? " (AI가 만든 글자)" : ""}`;
   $("ed-reset").hidden = !g.orig;
   setTool(edTool);
   $("editor").hidden = false;
@@ -919,9 +950,15 @@ async function saveEdit() {
   const rec = { ...ed.g, png, orig: ed.g.orig || ed.g.png };
   await tx("glyphs", "readwrite", (g) => g.put(rec));
   await loadCollection();
-  $("editor").hidden = true;
+  closeEditor();
   renderAll();
-  if (detailChar) openDetail(detailChar);
+  if (detailChar && !rec.ai) openDetail(detailChar);
+}
+function closeEditor() {
+  $("editor").hidden = true;
+  const back = ed.back;
+  ed.back = null;
+  if (back) showTab(back);
 }
 
 // ================= 탭과 시작 =================
@@ -990,7 +1027,17 @@ $("ed-reset").addEventListener("click", async () => {
   edCommit(); edView();
 });
 $("ed-save").addEventListener("click", saveEdit);
-$("ed-cancel").addEventListener("click", () => { $("editor").hidden = true; });
+$("ed-cancel").addEventListener("click", closeEditor);
+// 글자를 적어 AI 글자 찾아 고치기
+function aiEditGo() {
+  const ch = [...$("ai-edit-char").value.trim()][0] || "", msg = $("ai-edit-msg");
+  msg.textContent = "";
+  if (!ch) { msg.textContent = "고칠 글자를 하나 적어 주세요."; return; }
+  if (col.byChar.has(ch)) { msg.textContent = `"${ch}"는 직접 쓴 글자입니다. 아래 모인 글자에서 눌러 고쳐 주세요.`; openDetail(ch); return; }
+  if (!editAI(ch)) msg.textContent = `"${ch}"는 AI가 만든 글자에 없습니다.`;
+}
+$("ai-edit-go").addEventListener("click", aiEditGo);
+$("ai-edit-char").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aiEditGo(); } });
 $("ed-canvas").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   $("ed-canvas").setPointerCapture(e.pointerId);

@@ -123,6 +123,59 @@ for (let i = 0; i < 6; i++) await page.click("#ed-zoom-in");
 const sw = await page.evaluate(() => [document.documentElement.scrollWidth, $("ed-wrap").clientWidth]);
 check(sw[0] <= 390 && sw[1] < 390, `휴대폰 폭에서 확대해도 옆으로 넘치지 않음 (문서 폭 ${sw[0]}, 편집 틀 ${sw[1]})`);
 
+// 4) AI가 만든 글자 고치기
+await page.setViewportSize({ width: 820, height: 1200 });
+const fs = await import("fs"), os = await import("os");
+await page.evaluate(async () => {
+  const blob = (w) => { const c = document.createElement("canvas"); c.width = c.height = 160; const x = c.getContext("2d"); x.fillStyle = "#16181a"; x.fillRect(40, 40, w, 80); return c.toDataURL(); };
+  await tx("glyphs", "readwrite", (g) => { g.add({ char: "뷁", png: blob(60), page: 0, addedAt: 1, ai: true }); g.add({ char: "쀍", png: blob(70), page: 0, addedAt: 1, ai: true }); });
+  await loadCollection(); $("ed-cancel").click(); renderAll();
+});
+check(!(await page.$eval("#ai-edit", (e) => e.hidden)) && await page.$eval("#ai-fixed-row", (e) => e.hidden), "AI 글자가 있으면 'AI 글자 고치기' 칸이 보이고, 고친 글자 목록은 아직 비어 있음");
+// 미리보기에서 파란 밑줄 글자를 눌러 고친다
+await page.click("#tab-preview");
+await page.fill("#pv-text", "다뷁");
+await page.dispatchEvent("#pv-text", "input");
+await page.waitForFunction(() => document.querySelector('#pv-out .ai[aria-label="AI 글자 뷁 고치기"]'), null, { timeout: 60000 });
+await page.click('#pv-out .ai[aria-label="AI 글자 뷁 고치기"]');
+await page.waitForSelector("#editor:not([hidden])");
+check(/"뷁" 고치기 \(AI가 만든 글자\)/.test(await page.textContent("#ed-title")), "미리보기의 파란 밑줄 '뷁'을 누르면 AI 글자 편집이 열림");
+await page.waitForTimeout(800);
+await page.click("#ed-pencil");
+await page.$eval("#ed-size", (e) => { e.value = "3"; e.dispatchEvent(new Event("input")); });
+await tap(10, 10);
+await page.click("#ed-save");
+await page.waitForSelector("#editor[hidden]", { state: "attached" });
+check(await page.$eval('[data-panel="preview"]', (e) => !e.hidden), "저장하면 미리보기 탭으로 돌아옴");
+const aiSaved = await page.evaluate(() => { const g = col.ai.get("뷁"); return { orig: !!g.orig, ai: g.ai, n: col.ai.size, own: col.byChar.has("뷁") }; });
+check(aiSaved.orig && aiSaved.ai && aiSaved.n === 2 && !aiSaved.own, "고친 AI 글자는 AI 글자로 남고(직접 쓴 글자로 바뀌지 않음), 처음 모양도 보관됨");
+await page.waitForFunction(() => document.body.dataset.pvReady === String(colVersion), null, { timeout: 60000 });
+check(true, "고친 뒤 미리보기 글꼴이 다시 만들어짐");
+// 모인 글자 탭: 고친 AI 글자 목록, 글자를 적어 찾기
+await page.click("#tab-status");
+check(await page.$eval("#ai-fixed", (e) => e.textContent) === "뷁", "'고친 AI 글자' 목록에 뷁");
+await page.fill("#ai-edit-char", "없");
+await page.click("#ai-edit-go");
+check(/AI가 만든 글자에 없습니다/.test(await page.textContent("#ai-edit-msg")), "AI 글자에 없는 글자를 적으면 안내");
+await page.fill("#ai-edit-char", "쀍");
+await page.press("#ai-edit-char", "Enter");
+await page.waitForSelector("#editor:not([hidden])");
+check(/"쀍" 고치기/.test(await page.textContent("#ed-title")), "글자를 적고 Enter로 AI 글자 '쀍' 편집이 열림");
+await page.click("#ed-cancel");
+// 백업: 고친 모양과 처음 모양이 함께 담기고, 새로 만든 AI 글자 파일을 다시 넣어도 고친 글자는 덮이지 않는다
+const bk = await page.evaluate(() => buildBackup().glyphs.find((g) => g.char === "뷁"));
+check(bk && bk.ai && bk.orig && bk.png !== bk.orig, "백업 파일에 고친 AI 글자와 처음 모양이 함께 담김");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hfm-ed-"));
+const fresh = path.join(dir, "ai.json");
+fs.writeFileSync(fresh, JSON.stringify({ format: "handwriting-font-maker-backup", version: 1, glyphs: [
+  { char: "뷁", png: bk.orig, ai: true }, { char: "쀍", png: bk.orig, ai: true }] }));
+await page.click("#tab-backup");
+await page.setInputFiles("#backup-file", fresh);
+await page.waitForFunction(() => /불러왔습니다/.test(document.getElementById("backup-msg").textContent));
+const after2 = await page.evaluate(() => ({ png: col.ai.get("뷁").png, orig: !!col.ai.get("뷁").orig, other: col.ai.get("쀍").png }));
+check(after2.png === bk.png && after2.orig && after2.other === bk.orig, "새 AI 글자 파일을 넣어도 고친 '뷁'은 그대로, 안 고친 '쀍'은 새것으로 바뀜");
+check(/고친 AI 글자 1자는 고친 그대로/.test(await page.textContent("#backup-msg")), "불러오기 안내에 고친 그대로 둔 글자 수가 나옴");
+
 check(!errors.length, `화면 오류 없음${errors.length ? ": " + errors.join(" / ") : ""}`);
 await browser.close();
 console.log(failed ? `\n${failed}개 실패` : "\n모두 통과");
