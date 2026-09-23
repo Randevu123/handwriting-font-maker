@@ -14,7 +14,15 @@ const kindOf = (ch) => {
   if (c >= 0xac00 && c <= 0xd7a3) return "hangul";
   if (c >= 0x3131 && c <= 0x318e) return "jamo";
   if (ch === "." || ch === ",") return "dot";
-  return "tall";
+  if (/^[0-9?!]$/.test(ch)) return "tall";
+  if (/^[A-Za-z]$/.test(ch)) return "latin";
+  return "sym";
+};
+// 영문과 기호는 한글과 같은 배율(쓴 크기 그대로)로 두고, 높이만 글자 종류에 맞춘다 (글꼴 단위)
+const CAP = 700;                                   // 대문자·숫자 높이
+const DESCENDERS = "gjpqy";                        // 기준선 아래로 내려가는 소문자
+const SYM_PLACE = {                                // 기호의 세로 자리: top 위쪽 끝 / mid 가운데 / base 바닥 / low 바닥을 기준선 아래로
+  top: "‘’“”'\"^`*", mid: "-+=~<>♡☆○", bracket: "()[]{}/\\|", low: ";", under: "_",
 };
 
 // ---------- 그림 → 잉크 배열 ----------
@@ -156,8 +164,15 @@ function hangulScale(ch, st, src) {
   }
   return Math.min(sc, HAN.max / side);
 }
+// 직접 쓴 한글의 보통 배율 (영문·기호가 따른다)
+function handScale() {
+  const S = SIZE_STATS;
+  return S && S.hand && S.hand.all ? HAN.size / S.hand.all : 0;
+}
 function glyphScale(ch, st, src) {
   const kind = kindOf(ch), bw = st.b.x1 - st.b.x0, bh = st.b.y1 - st.b.y0;
+  if (kind === "latin") return handScale() || (FIT.tall.height * (/[a-z]/.test(ch) && !"bdfhklt".includes(ch) ? 0.65 : 1)) / bh;
+  if (kind === "sym") return handScale() || 420 / Math.max(bw, bh);
   if (kind === "hangul") return hangulScale(ch, st, src);
   if (kind === "jamo") return FIT.jamo.size / Math.max(bw, bh);
   if (kind === "tall") return FIT.tall.height / bh;
@@ -310,6 +325,17 @@ function placeGlyph(ch, alpha, s0, smooth = 0) {
     const side = 70;
     adv = Math.round(bw * s + side * 2);
     ox = side; oy = bh * s;
+  } else if (kind === "latin" || kind === "sym") {
+    const side = 60, h = bh * s;
+    adv = Math.round(bw * s + side * 2);
+    ox = side;
+    if (kind === "latin") oy = DESCENDERS.includes(ch) ? h * 0.72 : h;          // 바닥을 기준선에 (g j p q y는 28% 내려감)
+    else if (SYM_PLACE.top.includes(ch)) oy = CAP;                              // 위쪽 끝을 대문자 높이에
+    else if (SYM_PLACE.mid.includes(ch)) oy = 320 + h / 2;                      // 가운데를 한글 가운데쯤에
+    else if (SYM_PLACE.bracket.includes(ch)) oy = 290 + h / 2;                  // 괄호는 조금 아래로 (기준선 아래까지 내려감)
+    else if (SYM_PLACE.low.includes(ch)) oy = h * 0.8;                          // ; 는 쉼표처럼 조금 내려감
+    else if (SYM_PLACE.under.includes(ch)) oy = -40;                            // _ 는 기준선 아래
+    else oy = h;                                                                // # $ % & @ ₩ : 는 바닥을 기준선에
   } else {
     const side = 90;
     adv = Math.round(bw * s + side * 2);
@@ -368,6 +394,22 @@ async function buildGlyphSet(glyphs, onProgress, even = 0, smooth = 0) {
   }).filter(Boolean);
 }
 
+// ---------- 영문을 직접 쓰지 않았을 때: 나눔손글씨 붓 (SIL OFL 1.1) ----------
+// cutter/fallback/latin.json: A–Z, a–z의 윤곽선(트루타입 점, 곡선 표시)과 폭
+const FALLBACK = /*FALLBACK*/null;
+const FALLBACK_CAP = 650; // 나눔손글씨 붓의 대문자 높이(약 480)를 이 높이로 키운다
+function fallbackGlyph(ch) {
+  const g = FALLBACK && FALLBACK.glyphs[ch];
+  if (!g) return null;
+  const hb = FALLBACK.glyphs.H.contours.flat(), capH = Math.max(...hb.map((p) => p[1])) - Math.min(...hb.map((p) => p[1]));
+  const k = FALLBACK_CAP / capH;
+  return {
+    ch, adv: Math.round(g.adv * k), curve: false, fallback: true, scale: k,
+    loops: g.contours.map((c) => c.map(([x, y]) => [Math.round(x * k), Math.round(y * k)])),
+    on: g.contours.map((c) => c.map((p) => p[2] === 1)),
+  };
+}
+
 // ---------- TTF 파일 쓰기 ----------
 class Buf {
   constructor() { this.b = []; }
@@ -407,14 +449,17 @@ function buildTTF(set, name) {
     if (!g.loops.length) continue;
     // 트루타입은 바깥 윤곽이 시계 방향이어야 한다. 가장 큰 윤곽을 보고 전체 방향을 맞춘다
     const big = g.loops.reduce((p, q) => (Math.abs(area(q)) > Math.abs(area(p)) ? q : p));
-    const loops = area(big) > 0 ? g.loops.map((l) => l.slice().reverse()) : g.loops;
+    const rev = area(big) > 0;
+    const loops = rev ? g.loops.map((l) => l.slice().reverse()) : g.loops;
+    // 점마다 곡선 위/밖 표시가 있는 글자(나눔손글씨 붓 영문)는 그대로 쓴다
+    const on = g.on ? (rev ? g.on.map((l) => l.slice().reverse()) : g.on).flat() : null;
     const { x0, y0, x1, y1 } = g.box;
     glyf.i16(loops.length).i16(x0).i16(y0).i16(x1).i16(y1);
     let n = 0;
     for (const l of loops) { n += l.length; glyf.u16(n - 1); }
     glyf.u16(0); // 힌트 명령 없음
     // 부드럽게 다듬은 글자는 모든 점을 곡선 밖 조절점으로: 선이 이웃한 두 점의 가운데를 지나는 매끄러운 2차 곡선이 된다
-    for (let i = 0; i < n; i++) glyf.u8(g.curve ? 0 : 1);
+    for (let i = 0; i < n; i++) glyf.u8(on ? (on[i] ? 1 : 0) : g.curve ? 0 : 1);
     let px = 0, py = 0;
     for (const l of loops) for (const [x] of l) { glyf.i16(x - px); px = x; }
     for (const l of loops) for (const [, y] of l) { glyf.i16(y - py); py = y; }
@@ -466,6 +511,12 @@ function buildTTF(set, name) {
   const addName = (lang, id, str) => recs.push({ lang, id, data: utf16be(str) });
   [[1, asciiName], [2, "Regular"], [3, `${psName}-${new Date().toISOString().slice(0, 10)}`], [4, asciiName], [5, ver], [6, psName + "-Regular"]].forEach(([id, s]) => addName(0x0409, id, s));
   if (asciiName !== name) [[1, name], [2, "Regular"], [4, name]].forEach(([id, s]) => addName(0x0412, id, s));
+  // 나눔손글씨 붓 영문을 넣었으면 그 저작권과 라이선스(SIL OFL 1.1)를 적는다. 이 글꼴도 OFL을 따라야 한다
+  if (set.some((g) => g.fallback) && FALLBACK) {
+    addName(0x0409, 0, `Latin letters from Nanum Brush Script: ${FALLBACK.copyright}`);
+    addName(0x0409, 13, "Contains glyphs from Nanum Brush Script, licensed under the SIL Open Font License, Version 1.1. This font as a whole is therefore distributed under the SIL Open Font License, Version 1.1.");
+    addName(0x0409, 14, "https://openfontlicense.org");
+  }
   recs.sort((p, q) => p.lang - q.lang || p.id - q.id);
   const nameB = new Buf().u16(0).u16(recs.length).u16(6 + recs.length * 12);
   let off = 0;

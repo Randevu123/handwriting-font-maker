@@ -35,7 +35,9 @@ await page.click("#tab-preview");
 await page.waitForFunction(() => document.body.dataset.pvReady, null, { timeout: 60000 });
 const buildMs = Date.now() - t0;
 const status = await page.$eval("#pv-status", (e) => e.textContent);
-const N = [...JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8")).chars].length;
+const LAYOUT = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8"));
+// 꼭 써야 할 글자 수 (영문은 선택이라 4장은 이 테스트에서 넣지 않는다)
+const N = [...LAYOUT.chars].filter((c) => !(LAYOUT.optional || "").includes(c)).length;
 check(new RegExp(`직접 쓴 글자 ${N - 4}자`).test(status), `글꼴 만들기: ${status} (${buildMs}ms)`);
 // 시험 사진에서 '2' 칸은 일부러 비워 두었으므로 '2'만 빠져 있어야 한다
 check(await page.evaluate(() => document.body.dataset.pvMissing) === "2", "'오늘 날씨가 참 좋다 2026': 일부러 비운 '2'만 기본 글꼴, 나머지는 손글씨");
@@ -49,6 +51,13 @@ await page.waitForFunction(() => document.body.dataset.pvMissing === "감뷁");
 const miss = await page.$$eval("#pv-out .missing", (els) => els.map((e) => e.textContent).join(""));
 check(miss === "감뷁", `없는 글자는 따로 표시됨: [${miss}] / ${await page.$eval("#pv-missing", (e) => e.textContent)}`);
 if (process.env.SHOTS) await page.locator("#pv-out").screenshot({ path: path.join(process.env.SHOTS, "pv-missing.png") });
+
+// 영문(4장은 넣지 않음)은 나눔손글씨 붓으로, 기호는 손글씨로 채워져 빠진 글자가 없다
+await page.fill("#pv-text", "Hello World (2026)! #1 ‘글씨’ “손” 50% @home");
+await page.dispatchEvent("#pv-text", "input");
+await page.waitForFunction(() => document.body.dataset.pvReady && document.body.dataset.pvMissing === "2", null, { timeout: 60000 });
+check(/나눔손글씨 붓 영문 52자/.test(await page.$eval("#pv-status", (e) => e.textContent)), "영문을 안 쓰면 나눔손글씨 붓 영문 52자로 채움, 기호는 모두 손글씨 (비운 '2'만 빠짐)");
+if (process.env.SHOTS) await page.locator("#pv-out").screenshot({ path: path.join(process.env.SHOTS, "pv-latin.png") });
 
 // 여러 줄 긴 문장 (가지런한지 눈으로 보기용)
 await page.fill("#pv-text", "죽는 날까지 하늘을 우러러\n한 점 부끄럼이 없기를,\n잎새에 이는 바람에도\n나는 괴로워했다.");

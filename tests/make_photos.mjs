@@ -15,7 +15,7 @@ const sheetDocument = new Function("L", "active", "title", sheetJs + "\nreturn s
 const CHARS = [...L.chars];
 
 // 일부러 비워 둘 칸 번호. 자르기 결과에서 정확히 이 칸들만 빈칸이어야 한다. (마지막은 숫자 '2')
-export const BLANK = [4, 17, 33, CHARS.indexOf("2")];
+export const BLANK = [4, 17, 33, CHARS.indexOf("2"), CHARS.indexOf("Z"), CHARS.indexOf("q")];
 // 다시 쓰기 종이에 담을 글자
 export const REWRITE = ["가", "날", "씨", "좋", "0", "?"];
 
@@ -96,6 +96,8 @@ const cases = {
   "bad-cropped": [sheet, { ...base, bg: "#555", w: 1400, tf: "rotate(88deg)" }],
   "p2-tilted": [sheets[2], { ...base, bg: "#404a52", w: 1200, tf: "rotateX(-9deg) rotate(7deg)", shade: "linear-gradient(60deg, rgba(0,0,0,.2), rgba(0,0,0,0) 50%)" }],
   "p3-tilted": [sheets[3], { ...base, w: 1180, tf: "rotateY(9deg) rotate(-6deg)" }],
+  // 4장: 영문(선택)만 있는 마지막 장
+  "p4-tilted": [sheets[4], { ...base, bg: "#5b4b3c", w: 1200, tf: "rotateX(7deg) rotate(5deg)" }],
 };
 // 다시 쓰기 종이: 담은 글자가 있는 장만 나온다
 for (const [n, f] of Object.entries(rw)) cases[`rw-p${n}`] = [f, { ...base, bg: "#5b4b3c", w: 1200, tf: `rotateX(8deg) rotate(${4 + +n}deg)` }];

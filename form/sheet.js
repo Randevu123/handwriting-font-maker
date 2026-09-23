@@ -24,7 +24,9 @@ function sheetSvg(L, pageNo, total, active, title) {
     const on = !active || active.has(i + (pageNo - 1) * per);
     o.push(`<g class="cell" data-i="${i}" data-on="${on ? 1 : 0}">`);
     if (on) {
-      o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"/>`);
+      // 선택 칸(영문)은 점선 테두리
+      const opt = L.optional && L.optional.includes(ch);
+      o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"${opt ? ' stroke-dasharray="1.6 0.9"' : ""}/>`);
       // 가운데를 알려 주는 옅은 점선 십자 (사진에서는 종이 바탕과 함께 지워진다)
       const cx = x + L.cell / 2, cy = y + L.cell / 2, e = 2;
       o.push(`<path class="cross" d="M${cx} ${y + e}V${y + L.cell - e}M${x + e} ${cy}H${x + L.cell - e}" stroke="#d6d6d6" stroke-width="0.25" stroke-dasharray="1 1"/>`);
@@ -38,7 +40,11 @@ function sheetSvg(L, pageNo, total, active, title) {
     o.push(`</g>`);
   });
   const shown = active ? chars.filter((_, i) => active.has(i + (pageNo - 1) * per)).length : chars.length;
-  o.push(`<text x="${L.page_w / 2}" y="${L.grid_y + L.rows * L.cell + 8}" font-size="3.2" text-anchor="middle" fill="#777">${active ? `다시 쓸 글자 ${shown}자 · 빗금 칸은 비워 두세요` : `글자 ${shown}자`} · 칸 밖이나 검은 네모에는 쓰지 마세요</text>`);
+  const hasOpt = L.optional && chars.some((c, i) => L.optional.includes(c) && (!active || active.has(i + (pageNo - 1) * per)));
+  // 마지막 장은 칸이 모자라 표 아래쪽이 비어 있으므로 안내를 표 바로 밑에 둔다
+  const rowsUsed = Math.ceil(chars.length / L.cols), footY = L.grid_y + rowsUsed * L.cell + 8;
+  o.push(`<text x="${L.page_w / 2}" y="${footY}" font-size="3.2" text-anchor="middle" fill="#777">${active ? `다시 쓸 글자 ${shown}자 · 빗금 칸은 비워 두세요` : `글자 ${shown}자`} · 칸 밖이나 검은 네모에는 쓰지 마세요</text>`);
+  if (hasOpt) o.push(`<text x="${L.page_w / 2}" y="${footY + 5.5}" font-size="3.2" text-anchor="middle" fill="#777">점선 칸(영문)은 쓰지 않아도 됩니다. 비우면 글꼴에 나눔손글씨 붓 영문이 들어갑니다</text>`);
   o.push("</svg>");
   return o.join("\n");
 }
@@ -66,6 +72,7 @@ svg text { font-family: ${font}; }
 </style></head><body>
 <div class="guide"><b>${title}</b> (${list.length}장)<br>
 Ctrl + P(맥은 Command + P)로 인쇄하세요. 용지 A4, 배율 100%(실제 크기), 여백 없음. 이 안내 상자는 인쇄되지 않습니다.<br>
+${L.optional && !active ? `마지막 장은 영문(선택)입니다. 영문을 쓰지 않을 거면 인쇄할 때 쪽 범위에서 빼도 됩니다.<br>` : ""}
 ${active ? "" : "2~3부 인쇄해 여러 번 써 두면, 같은 글자 여러 개 중에서 가장 마음에 드는 글씨를 골라 쓸 수 있습니다.<br>\n"}</div>
 ${list.join("\n")}
 </body></html>`;

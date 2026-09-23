@@ -11,7 +11,9 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const url = "file://" + path.join(root, "cutter", "index.html");
 const photo = (n) => path.join(root, "tests", "photos", n + ".jpg");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hfm-"));
-const N = [...JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8")).chars].length;
+const LAYOUT = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8"));
+// 꼭 써야 할 글자 수 (영문은 선택이라 4장은 이 테스트에서 넣지 않는다)
+const N = [...LAYOUT.chars].filter((c) => !(LAYOUT.optional || "").includes(c)).length;
 const GOT = N - 4 - 2; // 일부러 비운 4칸, 눌러서 뺀 2자
 let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? "OK  " : "FAIL"} ${msg}`); if (!ok) failed++; };

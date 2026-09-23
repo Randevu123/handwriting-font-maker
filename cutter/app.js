@@ -2,6 +2,9 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const CHARS = [...L.chars];
+// 영문은 선택: 쓰지 않아도 되고, 비우면 글꼴에 나눔손글씨 붓 영문이 들어간다
+const OPTIONAL = new Set(L.optional || "");
+const REQUIRED = CHARS.filter((c) => !OPTIONAL.has(c));
 
 // ================= 저장소: 이 브라우저 안의 IndexedDB =================
 // glyphs: 잘린 글자 하나하나 {id, char, png(데이터 URL), page, addedAt}
@@ -203,18 +206,22 @@ function renderBackupState() {
 // ================= 현황 화면 =================
 let filter = "all";
 function counts() {
-  let got = 0, choice = 0;
-  for (const ch of CHARS) { if (col.byChar.has(ch)) got++; if (needsChoice(ch)) choice++; }
-  return { got, left: CHARS.length - got, choice };
+  let got = 0, opt = 0, choice = 0;
+  for (const ch of CHARS) {
+    if (col.byChar.has(ch)) { if (OPTIONAL.has(ch)) opt++; else got++; }
+    if (needsChoice(ch)) choice++;
+  }
+  return { got, left: REQUIRED.length - got, choice, opt };
 }
 function renderStatus() {
-  const { got, left, choice } = counts();
+  const { got, left, choice, opt } = counts();
   $("n-got").textContent = got;
   $("n-left").textContent = left;
   $("n-choice").textContent = choice;
   $("choice-box").hidden = !choice;
-  $("bar").style.width = (got / CHARS.length) * 100 + "%";
-  $("bar-label").textContent = `${CHARS.length}자 중 ${got}자 (${Math.floor((got / CHARS.length) * 100)}%)`;
+  $("bar").style.width = (got / REQUIRED.length) * 100 + "%";
+  $("bar-label").textContent = `꼭 써야 할 ${REQUIRED.length}자 중 ${got}자 (${Math.floor((got / REQUIRED.length) * 100)}%)` +
+    (OPTIONAL.size ? ` · 영문(선택) ${opt}/${OPTIONAL.size}자${opt < OPTIONAL.size ? ", 안 쓴 영문은 나눔손글씨 붓으로 채웁니다" : ""}` : "");
   $("ai-line").hidden = !col.ai.size;
   $("ai-count").textContent = col.ai.size.toLocaleString("ko-KR");
   $("ai-edit").hidden = !col.ai.size;
@@ -233,10 +240,10 @@ function renderStatus() {
   pages.replaceChildren();
   for (let p = 1; p <= PAGES; p++) {
     const chars = CHARS.slice((p - 1) * PER_PAGE, p * PER_PAGE);
-    const n = chars.filter((c) => col.byChar.has(c)).length;
+    const n = chars.filter((c) => col.byChar.has(c)).length, optPage = chars.every((c) => OPTIONAL.has(c));
     const li = document.createElement("li");
     li.className = n === chars.length ? "done" : n ? "part" : "";
-    li.innerHTML = `<b>${p}장</b><span>${n}/${chars.length}</span>`;
+    li.innerHTML = `<b>${p}장${optPage ? " (영문, 선택)" : ""}</b><span>${n}/${chars.length}</span>`;
     pages.append(li);
   }
   const grid = $("chars");
@@ -637,20 +644,48 @@ async function evenTarget() {
   }
   return Math.round(evenBase.value * (+$("pv-weight").value / 100));
 }
+// 쓰지 않은 닫는 괄호와 곧은 따옴표는 짝 글자에서 빌린다: ) ] } > 는 ( [ { < 를 좌우로 뒤집고, ' " 는 ’ ” 를 그대로
+const MIRROR = [["(", ")"], ["[", "]"], ["{", "}"], ["<", ">"]], BORROW = [["'", "’"], ['"', "”"]];
+const flipCache = new Map();
+async function flipPng(png) {
+  if (flipCache.has(png)) return flipCache.get(png);
+  const img = new Image(); img.src = png; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const x = c.getContext("2d"); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(img, 0, 0);
+  const out = c.toDataURL("image/png");
+  flipCache.set(png, out);
+  return out;
+}
+async function withDerived(list) {
+  const by = new Map(list.map((g) => [g.char, g])), extra = [];
+  for (const [a, b] of MIRROR) {
+    if (by.has(a) && !by.has(b)) extra.push({ char: b, png: await flipPng(by.get(a).png), derived: true });
+    else if (by.has(b) && !by.has(a)) extra.push({ char: a, png: await flipPng(by.get(b).png), derived: true });
+  }
+  for (const [a, b] of BORROW) if (!by.has(a) && by.has(b)) extra.push({ char: a, png: by.get(b).png, derived: true });
+  return list.concat(extra);
+}
+// 영문(선택)을 쓰지 않은 자리는 나눔손글씨 붓 영문으로 채운다
+function withFallback(set) {
+  const have = new Set(set.map((g) => g.ch)), out = set.slice();
+  for (const c of L.optional || "") if (!have.has(c)) { const g = fallbackGlyph(c); if (g) out.push(g); }
+  return out;
+}
 async function placeMany(list, onProgress) {
+  list = await withDerived(list);
   await ensureSizeStats();
   const even = await evenTarget(), smooth = +$("pv-smooth").value / 100, sizeEven = $("pv-size-even").value;
   const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth + "|" + sizeEven + "|" + $("pv-prop").checked;
   const todo = list.filter((g) => !placedCache.has(key(g)));
-  // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
-  for (let i = 0; i < todo.length; i += 400) {
-    const part = todo.slice(i, i + 400);
+  // 한 번에 500자씩 (직접 쓴 글자 442자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
+  for (let i = 0; i < todo.length; i += 500) {
+    const part = todo.slice(i, i + 500);
     const set = await buildGlyphSet(part, null, even, smooth);
     const byCh = new Map(set.map((p) => [p.ch, p]));
     for (const g of part) placedCache.set(key(g), byCh.get(g.char) || null);
-    if (onProgress) onProgress(Math.min(i + 400, todo.length), todo.length);
+    if (onProgress) onProgress(Math.min(i + 500, todo.length), todo.length);
   }
-  return list.map((g) => placedCache.get(key(g))).filter(Boolean);
+  return withFallback(list.map((g) => placedCache.get(key(g))).filter(Boolean));
 }
 const useAI = () => col.ai.size > 0 && $("pv-use-ai").checked;
 // 글꼴에 넣을 글자: 직접 쓴 글자(고른 후보), 없으면 AI 글자
@@ -677,8 +712,8 @@ async function ensureFont() {
     await face.load();
     document.fonts.add(face);
     Object.assign(pv, { family, chars: new Set(set.map((g) => g.ch)), aiChars, key, crowded: new Set(set.filter((g) => g.crowded).map((g) => g.ch)) });
-    const own = set.length - aiChars.size;
-    $("pv-status").textContent = `직접 쓴 글자 ${own}자${col.ai.size ? ` · AI가 만든 글자 ${col.ai.size}자 있음${useAI() ? "" : " (쓰지 않음)"}` : ""}`;
+    const fb = set.filter((g) => g.fallback).length, own = set.length - aiChars.size - fb;
+    $("pv-status").textContent = `직접 쓴 글자 ${own}자${fb ? ` · 나눔손글씨 붓 영문 ${fb}자` : ""}${col.ai.size ? ` · AI가 만든 글자 ${col.ai.size}자 있음${useAI() ? "" : " (쓰지 않음)"}` : ""}`;
   })();
   try { await pv.building; }
   catch { $("pv-status").textContent = "글꼴을 만들지 못했습니다. 글자 몇 개를 지우고 다시 해 보시거나, 이 문제를 알려 주세요."; }
@@ -739,7 +774,9 @@ async function downloadFont() {
     const bytes = buildTTF(set, name);
     const filename = `handwriting-font-${today()}.ttf`;
     await saveFile(filename, bytes, "font/ttf");
-    say(`"${filename}" (${set.length}자${aiChars.size ? `, 그중 AI가 만든 글자 ${aiChars.size}자` : ""}, ${Math.round(bytes.length / 1024)}KB)를 저장했습니다. 글꼴 이름은 "${name}"입니다.`, "ok");
+    const fb = set.filter((g) => g.fallback).length;
+    say(`"${filename}" (${set.length}자${aiChars.size ? `, 그중 AI가 만든 글자 ${aiChars.size}자` : ""}${fb ? `, 나눔손글씨 붓 영문 ${fb}자` : ""}, ${Math.round(bytes.length / 1024)}KB)를 저장했습니다. 글꼴 이름은 "${name}"입니다.` +
+      (fb ? " 나눔손글씨 붓 영문이 들어 있어 이 글꼴은 SIL 오픈 폰트 라이선스(OFL 1.1)를 따릅니다. 개인적으로 쓰는 데는 제한이 없습니다." : ""), "ok");
   } catch (e) {
     const code = e && e.code;
     if (code === "declined") say("저장을 취소했습니다.");
@@ -1118,7 +1155,7 @@ $("pv-size").addEventListener("input", () => { showPvSize(); renderPreview(); })
 $("pv-download").addEventListener("click", downloadFont);
 $("rw-download").addEventListener("click", () => downloadSheet("rewrite"));
 $("blank-download").addEventListener("click", () => downloadSheet("blank"));
-$("rw-missing").addEventListener("click", () => setRewrite([...rewriteList(), ...CHARS.filter((c) => !col.byChar.has(c))]));
+$("rw-missing").addEventListener("click", () => setRewrite([...rewriteList(), ...REQUIRED.filter((c) => !col.byChar.has(c))]));
 $("rw-clear").addEventListener("click", () => setRewrite([]));
 $("detail-rewrite").addEventListener("click", () => {
   const l = rewriteList();

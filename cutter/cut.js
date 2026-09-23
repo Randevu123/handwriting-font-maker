@@ -490,7 +490,8 @@ function readPageNo(page) {
   const last = matchDigit(normDigit(get, w, h, glyphs[glyphs.length - 1]));
   // 마지막 장인지는 표 모양으로 확실히 안다
   const partialLast = LAST_COUNT < L.cols * L.rows;
-  if (partialLast && !hasBottomRule(page)) return { page: PAGES, sure: true };
+  // (예전 양식은 장 수가 달라 마지막 장이 다르므로, 뒤 숫자(전체 장 수)까지 맞아야 확실하다고 본다)
+  if (partialLast && !hasBottomRule(page)) return { page: PAGES, sure: last.d === PAGES };
   // 마지막 장이 아니라면, 마지막 장 번호로 읽힌 것은 두 번째 후보로 바꾼다
   const cands = first.ranked.filter(([d]) => d <= PAGES && !(partialLast && d === PAGES));
   if (!cands.length) return null;

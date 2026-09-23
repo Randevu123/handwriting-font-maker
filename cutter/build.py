@@ -12,7 +12,8 @@ HERE = Path(__file__).parent
 out = (HERE / "app.html").read_text(encoding="utf-8")
 out = out.replace("/*CUT_JS*/", (HERE / "cut.js").read_text(encoding="utf-8"))
 out = out.replace("/*SHEET_JS*/", (HERE.parent / "form" / "sheet.js").read_text(encoding="utf-8"))
-out = out.replace("/*FONT_JS*/", (HERE / "font.js").read_text(encoding="utf-8"))
+out = out.replace("/*FONT_JS*/", (HERE / "font.js").read_text(encoding="utf-8").replace(
+    "/*FALLBACK*/null", (HERE / "fallback" / "latin.json").read_text(encoding="utf-8")))
 out = out.replace("/*AI_JS*/", (HERE / "ai.js").read_text(encoding="utf-8"))
 out = out.replace("/*APP_JS*/", (HERE / "app.js").read_text(encoding="utf-8"))
 layout = (HERE.parent / "form" / "layout.json").read_text(encoding="utf-8")

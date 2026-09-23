@@ -21,11 +21,13 @@ for code, gname in cmap.items():
     if pen.bounds is None:
         bad.append(chr(code))
 print("empty glyphs:", bad or "none")
-for ch in "오늘날씨가참좋다2026.,?!ㅋ":
+for ch in "오늘날씨가참좋다2026.,?!ㅋAgx(){}‘’_-♡":
     g = cmap.get(ord(ch))
     if g:
         pen = BoundsPen(gs); gs[g].draw(pen)
         print(f"  {ch}: advance {f['hmtx'][g][0]}, bounds {tuple(round(v) for v in pen.bounds)}")
+lic = names.get((0x409, 13))
+print("license:", lic[:80] + "…" if lic else "none (나눔손글씨 붓 영문 없음)")
 # 저장했다 다시 읽어도 같은지 (체크섬 포함)
 import io
 buf = io.BytesIO(); f.save(buf); TTFont(io.BytesIO(buf.getvalue()))
