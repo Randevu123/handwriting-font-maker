@@ -139,6 +139,18 @@
   .photo-body { display: grid; gap: 12px; margin-top: 12px; }
   .pageview { width: 100%; max-width: 360px; height: auto; border: 1px solid var(--line); border-radius: 6px; }
   .glyph .tile img { width: 100%; height: 100%; }
+
+  /* ---- 4단계: 미리보기 ---- */
+  textarea, input[type=text] { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+                               background: var(--surface); color: var(--ink); width: 100%; resize: vertical; }
+  textarea:focus-visible, input[type=text]:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+  .sheet-out { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 18px 16px; overflow-x: auto; }
+  #pv-out { color: var(--glyph); line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; min-height: 1.4em; }
+  #pv-out .missing { font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color: #c25e00;
+                     text-decoration: underline dotted #c25e00; text-underline-offset: 0.15em; }
+  .swatch { display: inline-block; width: 0.9em; height: 0.9em; vertical-align: -0.1em; border-bottom: 3px dotted #c25e00; }
+  #pv-dl-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
+  #pv-dl-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
 </style>
 
 <main>
@@ -151,6 +163,7 @@
   <nav class="tabs" role="tablist" aria-label="화면 고르기">
     <button type="button" role="tab" data-tab="status" id="tab-status" aria-selected="true">모인 글자</button>
     <button type="button" role="tab" data-tab="add" id="tab-add" aria-selected="false">사진으로 글자 넣기</button>
+    <button type="button" role="tab" data-tab="preview" id="tab-preview" aria-selected="false">미리보기·글꼴 받기</button>
     <button type="button" role="tab" data-tab="backup" id="tab-backup" aria-selected="false">백업</button>
   </nav>
 
@@ -234,6 +247,40 @@
     </section>
   </div>
 
+  <!-- ===== 미리보기와 글꼴 받기 (4단계) ===== -->
+  <div data-panel="preview" class="stack" hidden>
+    <section class="panel stack">
+      <label class="field" for="pv-text">문장을 쳐 보세요
+        <textarea id="pv-text" rows="2">오늘 날씨가 참 좋다 2026</textarea>
+      </label>
+      <label class="field" for="pv-size">글자 크기: <span id="pv-size-val"></span>
+        <input id="pv-size" type="range" min="24" max="120" value="56">
+      </label>
+      <div class="sheet-out"><p id="pv-out" aria-live="polite"></p></div>
+      <p class="hint"><span class="swatch" aria-hidden="true"></span> 주황색 밑줄 글자는 아직 모으지 않은 글자라서 기본 글꼴로 보입니다.</p>
+      <p id="pv-missing" class="hint"></p>
+      <p id="pv-status" class="hint" role="status"></p>
+    </section>
+    <section class="panel stack">
+      <h2>글꼴 파일로 받기</h2>
+      <p>모은 글씨를 컴퓨터에 설치할 수 있는 글꼴 파일(.ttf)로 만듭니다. 위 미리보기와 똑같은 모양입니다. 아직 모으지 않은 글자는 들어가지 않고, 그 글자는 다른 글꼴로 보입니다.</p>
+      <label class="field" for="pv-name">글꼴 이름
+        <input id="pv-name" type="text" maxlength="30" value="우리 손글씨">
+      </label>
+      <div class="row"><button class="btn" id="pv-download" type="button">글꼴 파일(.ttf) 받기</button></div>
+      <p id="pv-dl-msg" role="status"></p>
+      <details>
+        <summary>받은 글꼴 설치하는 방법</summary>
+        <ul class="tips" style="margin-top:8px">
+          <li>윈도우: 받은 .ttf 파일을 두 번 누르고 위쪽의 "설치"를 누릅니다.</li>
+          <li>맥: 받은 .ttf 파일을 두 번 누르면 "서체 관리자"가 열리고, "서체 설치"를 누릅니다.</li>
+          <li>설치한 뒤 한글·워드 같은 프로그램의 글꼴 목록에서 위에 적은 글꼴 이름을 고르면 됩니다.</li>
+          <li>휴대폰은 기본 설정으로 글꼴을 설치하기 어렵습니다. 컴퓨터에서 쓰는 것을 권합니다.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+
   <!-- ===== 백업 ===== -->
   <div data-panel="backup" class="stack" hidden>
     <section class="panel stack">
@@ -256,6 +303,9 @@
 
 <script>
 /*CUT_JS*/
+</script>
+<script>
+/*FONT_JS*/
 </script>
 <script>
 /*APP_JS*/

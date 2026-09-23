@@ -1,4 +1,4 @@
-// 화면과 저장 (2단계 + 3단계). 자르기 계산은 cut.js에 있다.
+// 화면과 저장 (2~4단계). 자르기 계산은 cut.js, 글꼴 만들기는 font.js에 있다.
 "use strict";
 const $ = (id) => document.getElementById(id);
 const CHARS = [...L.chars];
@@ -36,7 +36,7 @@ async function tx(stores, mode, fn) {
 const all = (store) => new Promise((res, rej) => { const r = store.getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
 // 모음 전체를 읽어 글자별로 묶는다
-let col = { byChar: new Map(), picks: new Map() };
+let col = { byChar: new Map(), picks: new Map() }, colVersion = 0;
 async function loadCollection() {
   let glyphs = [], picks = [];
   await tx(["glyphs", "picks"], "readonly", (g, p) => {
@@ -47,6 +47,7 @@ async function loadCollection() {
   for (const gl of glyphs) { if (!byChar.has(gl.char)) byChar.set(gl.char, []); byChar.get(gl.char).push(gl); }
   for (const list of byChar.values()) list.sort((a, b) => a.addedAt - b.addedAt);
   col = { byChar, picks: new Map(picks.map((p) => [p.char, p.id])) };
+  colVersion++;
   return col;
 }
 function pickedGlyph(ch) {
@@ -504,12 +505,88 @@ function dataUrlToBlob(u) {
 }
 function runSample() { processFiles([dataUrlToBlob(SAMPLE)], true); }
 
+// ================= 미리보기와 글꼴 받기 (4단계) =================
+// 모인 글자(고른 후보)로 글꼴을 만들어 미리보기에 그대로 쓴다. 받는 파일과 모양이 같다.
+const pv = { version: -1, building: null, family: null, chars: new Set(), bytes: null, faceNo: 0 };
+async function ensureFont() {
+  if (pv.version === colVersion && pv.family) return;
+  if (pv.building) return pv.building;
+  const want = colVersion;
+  pv.building = (async () => {
+    const glyphs = CHARS.filter((c) => col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
+    if (!glyphs.length) { pv.family = null; pv.chars = new Set(); pv.bytes = null; pv.version = want; return; }
+    $("pv-status").textContent = `글꼴을 만드는 중입니다… (${glyphs.length}자)`;
+    const set = await buildGlyphSet(glyphs, (i, n) => { $("pv-status").textContent = `글꼴을 만드는 중입니다… (${i}/${n})`; });
+    const bytes = buildTTF(set, "Preview");
+    const family = `HandPreview${++pv.faceNo}`;
+    const face = new FontFace(family, bytes.buffer.slice(0));
+    await face.load();
+    document.fonts.add(face);
+    Object.assign(pv, { family, chars: new Set(set.map((g) => g.ch)), set, version: want });
+    $("pv-status").textContent = `글꼴에 들어간 글자: ${set.length}자`;
+  })();
+  try { await pv.building; }
+  catch { $("pv-status").textContent = "글꼴을 만들지 못했습니다. 글자 몇 개를 지우고 다시 해 보시거나, 이 문제를 알려 주세요."; }
+  finally { pv.building = null; }
+}
+function renderPreview() {
+  const text = $("pv-text").value, out = $("pv-out");
+  out.style.fontSize = $("pv-size").value + "px";
+  out.style.fontFamily = pv.family ? `"${pv.family}", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif` : "";
+  out.replaceChildren();
+  const missing = [];
+  let run = "";
+  const flush = () => { if (run) { out.append(document.createTextNode(run)); run = ""; } };
+  for (const ch of text) {
+    if (/\s/.test(ch) || pv.chars.has(ch)) { run += ch; continue; }
+    flush();
+    const sp = document.createElement("span"); sp.className = "missing"; sp.textContent = ch;
+    out.append(sp);
+    if (!missing.includes(ch)) missing.push(ch);
+  }
+  flush();
+  $("pv-missing").textContent = missing.length ? `이 문장에서 아직 없는 글자 ${missing.length}자: ${missing.join(" ")}` : text.trim() ? "이 문장의 글자가 모두 모였습니다." : "";
+  document.body.dataset.pvMissing = missing.join("");
+}
+async function refreshPreview() {
+  renderPreview();
+  await ensureFont();
+  renderPreview();
+  document.body.dataset.pvReady = String(colVersion);
+}
+async function downloadFont() {
+  const msg = $("pv-dl-msg"), say = (t, k) => { msg.textContent = t; msg.dataset.kind = k || ""; };
+  await ensureFont();
+  if (!pv.set || !pv.set.length) return say("아직 모인 글자가 없어서 글꼴을 만들 수 없습니다.", "error");
+  const name = $("pv-name").value.trim() || "우리 손글씨";
+  const bytes = buildTTF(pv.set, name);
+  const d = new Date(), pad = (n) => String(n).padStart(2, "0");
+  const filename = `handwriting-font-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.ttf`;
+  const downloads = await getDownloads();
+  try {
+    if (downloads) await downloads.save({ filename, data: new Blob([bytes], { type: "font/ttf" }) });
+    else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes], { type: "font/ttf" }));
+      a.download = filename; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    say(`"${filename}" (${pv.set.length}자, ${Math.round(bytes.length / 1024)}KB)를 저장했습니다. 글꼴 이름은 "${name}"입니다.`, "ok");
+  } catch (e) {
+    const code = e && e.code;
+    if (code === "declined") say("저장을 취소했습니다.");
+    else if (code === "rate_limited") say("이미 저장 확인 창이 열려 있습니다. 그 창에서 먼저 골라 주세요.");
+    else say("이 화면에서는 파일을 저장할 수 없습니다. 컴퓨터 브라우저에서 index.html 파일을 열어 받아 주세요.", "error");
+  }
+}
+
 // ================= 탭과 시작 =================
 function showTab(name) {
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
   for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
   try { localStorage.setItem("tab", name); } catch {}
   if (name === "add" && !items.length && SAMPLE.startsWith("data:")) runSample();
+  if (name === "preview") refreshPreview();
 }
 function renderAll() { renderStatus(); renderBackupState(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
 
@@ -522,6 +599,11 @@ $("thr").addEventListener("input", () => {
 });
 $("file").addEventListener("change", (e) => { const fs = e.target.files; if (fs && fs.length) processFiles(fs, false); e.target.value = ""; });
 $("sample").addEventListener("click", runSample);
+const showPvSize = () => { $("pv-size-val").textContent = $("pv-size").value + "px"; };
+showPvSize();
+$("pv-text").addEventListener("input", renderPreview);
+$("pv-size").addEventListener("input", () => { showPvSize(); renderPreview(); });
+$("pv-download").addEventListener("click", downloadFont);
 $("save-cuts").addEventListener("click", saveBatch);
 $("backup-save").addEventListener("click", saveBackup);
 $("backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadBackup(f); e.target.value = ""; });

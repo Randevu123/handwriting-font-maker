@@ -1,7 +1,7 @@
 """손글씨 글자 모음 화면(index.html)을 만든다.
 
 실행: python3 cutter/build.py
-app.html(화면 틀)에 cut.js(자르기 계산), app.js(저장과 화면),
+app.html(화면 틀)에 cut.js(자르기 계산), font.js(글꼴 만들기), app.js(저장과 화면),
 양식 배치 정보(form/layout.json), 예시 사진(sample.jpg)을 넣어
 인터넷 없이 혼자 열리는 파일 하나로 만든다.
 """
@@ -11,6 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 out = (HERE / "app.html").read_text(encoding="utf-8")
 out = out.replace("/*CUT_JS*/", (HERE / "cut.js").read_text(encoding="utf-8"))
+out = out.replace("/*FONT_JS*/", (HERE / "font.js").read_text(encoding="utf-8"))
 out = out.replace("/*APP_JS*/", (HERE / "app.js").read_text(encoding="utf-8"))
 layout = (HERE.parent / "form" / "layout.json").read_text(encoding="utf-8")
 sample = HERE / "sample.jpg"

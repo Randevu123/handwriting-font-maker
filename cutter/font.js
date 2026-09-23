@@ -1,0 +1,287 @@
+// 4단계: 모은 글씨를 가지런히 맞추고, 윤곽선으로 따서 글꼴 파일(.ttf)로 만든다.
+// 모두 브라우저 안에서 계산하며, 인터넷으로 보내는 것은 없다.
+"use strict";
+
+const EM = 1000, ASC = 880, DESC = -120;
+// 글자 종류별 맞춤 규칙 (단위: 글꼴 1000분의 1)
+const FIT = {
+  hangul: { size: 800, cy: 330 },   // 한글 한 글자: 가장 긴 변을 800으로, 가운데를 330 높이에
+  jamo: { size: 640, cy: 330 },     // 홀로 쓴 자음(ㅋ, ㅎ …): 조금 작게
+  tall: { height: 700 },            // 숫자, ? !: 높이 700, 바닥을 기준선(0)에
+};
+const kindOf = (ch) => {
+  const c = ch.codePointAt(0);
+  if (c >= 0xac00 && c <= 0xd7a3) return "hangul";
+  if (c >= 0x3131 && c <= 0x318e) return "jamo";
+  if (ch === "." || ch === ",") return "dot";
+  return "tall";
+};
+
+// ---------- 그림 → 잉크 배열 ----------
+async function glyphAlpha(png) {
+  const img = new Image();
+  img.src = png;
+  await img.decode();
+  const s = img.naturalWidth, c = document.createElement("canvas");
+  c.width = c.height = s;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, s, s).data, a = new Float32Array(s * s);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
+  return { a, s };
+}
+function inkBounds({ a, s }) {
+  let x0 = s, y0 = s, x1 = -1, y1 = -1;
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (a[y * s + x] >= 0.5) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+}
+
+// ---------- 윤곽선 따기 (마칭 스퀘어) ----------
+// 잉크 0.5 경계를 따라 닫힌 선들을 만든다. 잉크가 늘 진행 방향 왼쪽에 오도록 이어서
+// 바깥 윤곽과 구멍(ㅇ의 안쪽 등)의 방향이 자동으로 반대가 된다.
+function traceContours({ a, s }) {
+  const W = s + 2, v = new Float32Array(W * W); // 가장자리를 0으로 한 칸 두른다
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) v[(y + 1) * W + x + 1] = a[y * s + x];
+  const T = 0.5, lerp = (p, q) => (T - p) / (q - p);
+  // 칸 (x,y)의 네 변 위 교차점: 0 위, 1 오른쪽, 2 아래, 3 왼쪽
+  const edgePt = (x, y, e) => {
+    const tl = v[y * W + x], tr = v[y * W + x + 1], br = v[(y + 1) * W + x + 1], bl = v[(y + 1) * W + x];
+    if (e === 0) return [x + lerp(tl, tr), y];
+    if (e === 1) return [x + 1, y + lerp(tr, br)];
+    if (e === 2) return [x + lerp(bl, br), y + 1];
+    return [x, y + lerp(tl, bl)];
+  };
+  const edgeKey = (x, y, e) => (e === 0 ? `h${x},${y}` : e === 2 ? `h${x},${y + 1}` : e === 3 ? `v${x},${y}` : `v${x + 1},${y}`);
+  // 경우별 선분(들어오는 변 → 나가는 변), 잉크가 왼쪽
+  const SEG = {
+    1: [[3, 2]], 2: [[2, 1]], 3: [[3, 1]], 4: [[1, 0]], 6: [[2, 0]], 7: [[3, 0]], 8: [[0, 3]],
+    9: [[0, 2]], 11: [[0, 1]], 12: [[1, 3]], 13: [[1, 2]], 14: [[2, 3]],
+  };
+  const next = new Map(), pts = new Map();
+  for (let y = 0; y < W - 1; y++) for (let x = 0; x < W - 1; x++) {
+    const tl = v[y * W + x] >= T, tr = v[y * W + x + 1] >= T, br = v[(y + 1) * W + x + 1] >= T, bl = v[(y + 1) * W + x] >= T;
+    const code = (tl ? 8 : 0) | (tr ? 4 : 0) | (br ? 2 : 0) | (bl ? 1 : 0);
+    if (code === 0 || code === 15) continue;
+    let segs = SEG[code];
+    if (code === 5 || code === 10) {
+      const center = (v[y * W + x] + v[y * W + x + 1] + v[(y + 1) * W + x + 1] + v[(y + 1) * W + x]) / 4 >= T;
+      if (code === 5) segs = center ? [[3, 0], [1, 2]] : [[3, 2], [1, 0]];
+      else segs = center ? [[0, 1], [2, 3]] : [[0, 3], [2, 1]];
+    }
+    for (const [ein, eout] of segs) {
+      const kin = edgeKey(x, y, ein), kout = edgeKey(x, y, eout);
+      next.set(kin, kout);
+      if (!pts.has(kin)) pts.set(kin, edgePt(x, y, ein));
+      if (!pts.has(kout)) pts.set(kout, edgePt(x, y, eout));
+    }
+  }
+  const loops = [], used = new Set();
+  for (const start of next.keys()) {
+    if (used.has(start)) continue;
+    const loop = [];
+    let k = start;
+    while (k && !used.has(k)) { used.add(k); const p = pts.get(k); loop.push([p[0] - 1, p[1] - 1]); k = next.get(k); }
+    if (loop.length >= 3) loops.push(loop);
+  }
+  return loops;
+}
+const area = (poly) => { let s = 0; for (let i = 0; i < poly.length; i++) { const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length]; s += x0 * y1 - x1 * y0; } return s / 2; };
+// 점을 줄인다 (더글러스-퍼커): 모양은 거의 그대로 두고 점 수를 크게 줄인다
+function simplify(poly, eps) {
+  if (poly.length < 8) return poly;
+  // 닫힌 선이므로 가장 먼 두 점으로 나눠서 각각 줄인다
+  let far = 0, fd = -1;
+  for (let i = 1; i < poly.length; i++) { const d = (poly[i][0] - poly[0][0]) ** 2 + (poly[i][1] - poly[0][1]) ** 2; if (d > fd) { fd = d; far = i; } }
+  const rdp = (pts) => {
+    const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [i, j] = stack.pop();
+      const [ax, ay] = pts[i], [bx, by] = pts[j], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      let best = -1, bd = 0;
+      for (let k = i + 1; k < j; k++) {
+        const t = Math.max(0, Math.min(1, ((pts[k][0] - ax) * dx + (pts[k][1] - ay) * dy) / L2));
+        const d = Math.hypot(pts[k][0] - ax - t * dx, pts[k][1] - ay - t * dy);
+        if (d > bd) { bd = d; best = k; }
+      }
+      if (bd > eps) { keep[best] = 1; stack.push([i, best], [best, j]); }
+    }
+    return pts.filter((_, k) => keep[k]);
+  };
+  const a1 = rdp(poly.slice(0, far + 1)), a2 = rdp(poly.slice(far).concat([poly[0]]));
+  return a1.slice(0, -1).concat(a2.slice(0, -1));
+}
+
+// ---------- 가지런히 맞추기 ----------
+// 글자 하나를 글꼴 좌표(위쪽이 +)의 윤곽선과 폭으로 바꾼다
+function placeGlyph(ch, alpha, dotScale) {
+  const b = inkBounds(alpha);
+  if (!b) return null;
+  const bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch);
+  let s, ox, oy, adv; // 글꼴 x = (px - b.x0) * s + ox, 글꼴 y = oy - (py - b.y0) * s
+  if (kind === "hangul" || kind === "jamo") {
+    const f = FIT[kind];
+    s = f.size / Math.max(bw, bh);
+    adv = EM;
+    ox = (adv - bw * s) / 2;
+    oy = f.cy + (bh * s) / 2;
+  } else if (kind === "tall") {
+    s = FIT.tall.height / bh;
+    const side = 70;
+    adv = Math.round(bw * s + side * 2);
+    ox = side; oy = bh * s;
+  } else {
+    s = dotScale;
+    const side = 90;
+    adv = Math.round(bw * s + side * 2);
+    ox = side;
+    oy = ch === "." ? bh * s : 140; // 마침표는 기준선 위, 쉼표는 기준선 아래로 조금 내려간다
+  }
+  const loops = traceContours(alpha)
+    .filter((l) => Math.abs(area(l)) > 4)
+    .map((l) => simplify(l, 0.45).map(([x, y]) => [Math.round((x - b.x0) * s + ox), Math.round(oy - (y - b.y0) * s)]))
+    .map((l) => l.filter((p, i) => { const q = l[(i + l.length - 1) % l.length]; return p[0] !== q[0] || p[1] !== q[1]; }))
+    .filter((l) => l.length >= 3);
+  return { ch, adv, loops, scale: s };
+}
+
+// 모인 글자 전체를 맞춘다. glyphs: [{char, png}]
+async function buildGlyphSet(glyphs, onProgress) {
+  const alphas = [];
+  for (let i = 0; i < glyphs.length; i++) {
+    alphas.push({ ch: glyphs[i].char, alpha: await glyphAlpha(glyphs[i].png) });
+    if (onProgress && i % 20 === 0) onProgress(i, glyphs.length);
+  }
+  // 마침표·쉼표는 크기를 늘리면 안 되므로, 한글 글자들의 보통 배율을 그대로 쓴다
+  const hs = alphas.filter((x) => kindOf(x.ch) === "hangul").map((x) => { const b = inkBounds(x.alpha); return b ? FIT.hangul.size / Math.max(b.x1 - b.x0, b.y1 - b.y0) : null; }).filter(Boolean).sort((p, q) => p - q);
+  const dotScale = hs.length ? hs[hs.length >> 1] : 5;
+  return alphas.map((x) => placeGlyph(x.ch, x.alpha, dotScale)).filter(Boolean);
+}
+
+// ---------- TTF 파일 쓰기 ----------
+class Buf {
+  constructor() { this.b = []; }
+  u8(v) { this.b.push(v & 255); return this; }
+  u16(v) { return this.u8(v >> 8).u8(v); }
+  i16(v) { return this.u16(v < 0 ? v + 65536 : v); }
+  u32(v) { return this.u16(Math.floor(v / 65536) & 65535).u16(v & 65535); }
+  tag(t) { for (const c of t) this.u8(c.charCodeAt(0)); return this; }
+  bytes(a) { for (const x of a) this.b.push(x); return this; }
+  pad4() { while (this.b.length % 4) this.b.push(0); return this; }
+  get length() { return this.b.length; }
+}
+const checksum = (bytes) => { let s = 0; for (let i = 0; i < bytes.length; i += 4) s = (s + ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3]) >>> 0) >>> 0; return s; };
+const utf16be = (str) => { const o = []; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); o.push(c >> 8, c & 255); } return o; };
+
+// set: buildGlyphSet 결과, name: 글꼴 이름(한글 가능)
+function buildTTF(set, name) {
+  const asciiName = /^[\x20-\x7e]+$/.test(name) ? name : "Handwriting";
+  const psName = asciiName.replace(/[^A-Za-z0-9-]/g, "").slice(0, 50) || "Handwriting";
+  // 글리프 목록: 0 .notdef, 1 공백, 그다음 글자들 (코드 순서)
+  const chars = set.slice().sort((p, q) => p.ch.codePointAt(0) - q.ch.codePointAt(0));
+  const notdef = { adv: 600, loops: [[[80, 0], [80, 700], [520, 700], [520, 0]], [[140, 60], [460, 60], [460, 640], [140, 640]]] };
+  const space = { adv: 320, loops: [] };
+  const all = [notdef, space, ...chars];
+  const bbox = (g) => {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const l of g.loops) for (const [x, y] of l) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    return g.loops.length ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 0, y1: 0 };
+  };
+
+  // glyf / loca
+  const glyf = new Buf(), loca = [];
+  let maxPts = 0, maxCont = 0, fx0 = 0, fy0 = 0, fx1 = 0, fy1 = 0, minLsb = 1e9, minRsb = 1e9, maxExt = 0;
+  for (const g of all) {
+    loca.push(glyf.length);
+    g.box = bbox(g);
+    if (!g.loops.length) continue;
+    // 트루타입은 바깥 윤곽이 시계 방향이어야 한다. 가장 큰 윤곽을 보고 전체 방향을 맞춘다
+    const big = g.loops.reduce((p, q) => (Math.abs(area(q)) > Math.abs(area(p)) ? q : p));
+    const loops = area(big) > 0 ? g.loops.map((l) => l.slice().reverse()) : g.loops;
+    const { x0, y0, x1, y1 } = g.box;
+    glyf.i16(loops.length).i16(x0).i16(y0).i16(x1).i16(y1);
+    let n = 0;
+    for (const l of loops) { n += l.length; glyf.u16(n - 1); }
+    glyf.u16(0); // 힌트 명령 없음
+    for (let i = 0; i < n; i++) glyf.u8(1); // 모두 곡선 위의 점
+    let px = 0, py = 0;
+    for (const l of loops) for (const [x] of l) { glyf.i16(x - px); px = x; }
+    for (const l of loops) for (const [, y] of l) { glyf.i16(y - py); py = y; }
+    glyf.pad4();
+    maxPts = Math.max(maxPts, n); maxCont = Math.max(maxCont, loops.length);
+    fx0 = Math.min(fx0, x0); fy0 = Math.min(fy0, y0); fx1 = Math.max(fx1, x1); fy1 = Math.max(fy1, y1);
+    minLsb = Math.min(minLsb, x0); minRsb = Math.min(minRsb, g.adv - x1); maxExt = Math.max(maxExt, x1);
+  }
+  loca.push(glyf.length);
+  if (minLsb === 1e9) { minLsb = 0; minRsb = 0; }
+
+  const n = all.length;
+  const now = Math.floor(Date.now() / 1000) + 2082844800; // 1904년부터 센 초
+  const head = new Buf().u32(0x00010000).u32(0x00010000).u32(0).u32(0x5f0f3cf5).u16(0x000b).u16(EM)
+    .u32(Math.floor(now / 4294967296)).u32(now >>> 0).u32(Math.floor(now / 4294967296)).u32(now >>> 0)
+    .i16(fx0).i16(fy0).i16(fx1).i16(fy1).u16(0).u16(8).i16(2).i16(1).i16(0);
+  const hhea = new Buf().u32(0x00010000).i16(ASC).i16(DESC).i16(0).u16(Math.max(...all.map((g) => g.adv)))
+    .i16(minLsb).i16(minRsb).i16(maxExt).i16(1).i16(0).i16(0).i16(0).i16(0).i16(0).i16(0).i16(0).u16(n);
+  const maxp = new Buf().u32(0x00010000).u16(n).u16(maxPts).u16(maxCont).u16(0).u16(0).u16(2)
+    .u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0);
+  const hmtx = new Buf();
+  for (const g of all) hmtx.u16(g.adv).i16(g.box.x0);
+  const locaB = new Buf();
+  for (const o of loca) locaB.u32(o);
+
+  // cmap: 글자 코드 → 글리프 번호 (포맷 4, 글자마다 한 구간)
+  const map = [[32, 1], ...chars.map((g, i) => [g.ch.codePointAt(0), i + 2])];
+  const segs = map.map(([c, gid]) => ({ s: c, e: c, d: (gid - c + 65536) % 65536 })).concat([{ s: 0xffff, e: 0xffff, d: 1 }]);
+  const segX2 = segs.length * 2, sr = 2 * 2 ** Math.floor(Math.log2(segs.length));
+  const sub = new Buf().u16(4).u16(16 + segs.length * 8).u16(0).u16(segX2).u16(sr).u16(Math.log2(sr / 2)).u16(segX2 - sr);
+  for (const g of segs) sub.u16(g.e);
+  sub.u16(0);
+  for (const g of segs) sub.u16(g.s);
+  for (const g of segs) sub.u16(g.d);
+  for (const g of segs) sub.u16(0);
+  const cmap = new Buf().u16(0).u16(2).u16(0).u16(3).u32(20).u16(3).u16(1).u32(20).bytes(sub.b);
+
+  // name: 영어 기록과 (한글 이름이면) 한국어 기록
+  const ver = "Version 1.000";
+  const recs = [];
+  const addName = (lang, id, str) => recs.push({ lang, id, data: utf16be(str) });
+  [[1, asciiName], [2, "Regular"], [3, `${psName}-${new Date().toISOString().slice(0, 10)}`], [4, asciiName], [5, ver], [6, psName + "-Regular"]].forEach(([id, s]) => addName(0x0409, id, s));
+  if (asciiName !== name) [[1, name], [2, "Regular"], [4, name]].forEach(([id, s]) => addName(0x0412, id, s));
+  recs.sort((p, q) => p.lang - q.lang || p.id - q.id);
+  const nameB = new Buf().u16(0).u16(recs.length).u16(6 + recs.length * 12);
+  let off = 0;
+  for (const r of recs) { nameB.u16(3).u16(1).u16(r.lang).u16(r.id).u16(r.data.length).u16(off); off += r.data.length; }
+  for (const r of recs) nameB.bytes(r.data);
+
+  // OS/2 (버전 4)
+  const codes = map.map(([c]) => c);
+  const avg = Math.round(all.reduce((a, g) => a + g.adv, 0) / n);
+  const os2 = new Buf().u16(4).i16(avg).u16(400).u16(5).u16(0)
+    .i16(650).i16(600).i16(0).i16(75).i16(650).i16(600).i16(0).i16(350).i16(50).i16(300).i16(0)
+    .bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    .u32(1).u32((1 << 20) | (1 << 24)).u32(0).u32(0) // 기본 라틴(공백·숫자), 한글 호환 자모(52), 한글 음절(56)
+    .tag("NONE").u16(0x0040).u16(Math.min(...codes)).u16(Math.min(0xffff, Math.max(...codes)))
+    .i16(ASC).i16(DESC).i16(0).u16(Math.max(ASC, fy1)).u16(Math.max(-DESC, -fy0))
+    .u32(1 | (1 << 19)).u32(0).i16(500).i16(700).u16(0).u16(32).u16(0);
+  const post = new Buf().u32(0x00030000).u32(0).i16(-100).i16(50).u32(0).u32(0).u32(0).u32(0).u32(0);
+
+  const tables = [["OS/2", os2], ["cmap", cmap], ["glyf", glyf], ["head", head], ["hhea", hhea], ["hmtx", hmtx], ["loca", locaB], ["maxp", maxp], ["name", nameB], ["post", post]];
+  const nt = tables.length, srT = 16 * 2 ** Math.floor(Math.log2(nt));
+  const font = new Buf().u32(0x00010000).u16(nt).u16(srT).u16(Math.log2(srT / 16)).u16(nt * 16 - srT);
+  let offset = 12 + nt * 16;
+  const bodies = [];
+  for (const [tag, t] of tables) {
+    const raw = t.b.slice(), padded = raw.concat(new Array((4 - (raw.length % 4)) % 4).fill(0));
+    font.tag(tag).u32(checksum(padded)).u32(offset).u32(raw.length);
+    bodies.push(padded); offset += padded.length;
+  }
+  for (const b of bodies) font.bytes(b);
+  const out = new Uint8Array(font.b);
+  // head.checkSumAdjustment = 0xB1B0AFBA - 전체 합
+  const headOff = 12 + nt * 16 + bodies.slice(0, 3).reduce((a, b) => a + b.length, 0);
+  const adj = (0xb1b0afba - checksum(Array.from(out)) + 4294967296) % 4294967296;
+  out[headOff + 8] = adj >>> 24; out[headOff + 9] = (adj >>> 16) & 255; out[headOff + 10] = (adj >>> 8) & 255; out[headOff + 11] = adj & 255;
+  return out;
+}
