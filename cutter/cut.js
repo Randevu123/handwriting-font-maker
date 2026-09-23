@@ -9,6 +9,8 @@ const DET = 1000;                   // 모서리 찾기용 작은 사진 크기
 const PER_PAGE = L.cols * L.rows;
 const PAGES = Math.ceil(L.chars.length / PER_PAGE);
 const INSET = 0.9;                  // 칸 테두리선을 피하려고 안쪽으로 들이는 거리(mm)
+// 칸 왼쪽 위 안내 글자가 찍힌 구역(칸 안쪽 기준 mm). 이 안에만 있는 잉크 덩어리는 안내 글자로 보고 지운다
+const LABEL_ZONE = { w: 5.4, h: 4.6 };
 const GLYPH = 160;                  // 잘라 낸 글자 그림 한 변(픽셀). 칸이 작아도 사진 원본에서 이 크기로 뜬다
 
 
@@ -258,7 +260,10 @@ function cutRaw(v, thr) {
     }
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     const line = edge && ((bw > s * 0.6 && bh < s * 0.08) || (bh > s * 0.6 && bw < s * 0.08));
-    if (cnt >= 6 && !line) for (let t = 0; t < cnt; t++) keep[list[t]] = 1;
+    // 왼쪽 위 안내 글자 구역 안에만 있는 덩어리 (칸 안쪽 0부터 INSET만큼 들어와 잘랐으므로 그만큼 뺀다)
+    const pxmm = s / (L.cell - 2 * INSET);
+    const label = x1 < (LABEL_ZONE.w - INSET) * pxmm && y1 < (LABEL_ZONE.h - INSET) * pxmm;
+    if (cnt >= 6 && !line && !label) for (let t = 0; t < cnt; t++) keep[list[t]] = 1;
   }
   let ink = 0;
   for (let i = 0; i < n; i++) {

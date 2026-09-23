@@ -585,17 +585,28 @@ function runSample() { processFiles([dataUrlToBlob(SAMPLE)], true); }
 const pv = { key: "", building: null, family: null, chars: new Set(), aiChars: new Set(), faceNo: 0 };
 // 글자 윤곽선 계산은 오래 걸리므로 글자 그림별로 기억해 둔다
 const placedCache = new Map();
+// 획 굵기 고르게: 직접 쓴 한글의 보통 굵기 × '굵기' 막대 비율 (끄면 0)
+let evenBase = { version: -1, value: 0 };
+async function evenTarget() {
+  if (!$("pv-even").checked) return 0;
+  if (evenBase.version !== colVersion) {
+    const own = CHARS.filter((c) => col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
+    evenBase = { version: colVersion, value: await medianStrokeWidth(own) };
+  }
+  return Math.round(evenBase.value * (+$("pv-weight").value / 100));
+}
 async function placeMany(list, onProgress) {
-  const todo = list.filter((g) => !placedCache.has(g.char + hash(g.png)));
+  const even = await evenTarget(), key = (g) => g.char + hash(g.png) + "|" + even;
+  const todo = list.filter((g) => !placedCache.has(key(g)));
   // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
   for (let i = 0; i < todo.length; i += 400) {
     const part = todo.slice(i, i + 400);
-    const set = await buildGlyphSet(part);
+    const set = await buildGlyphSet(part, null, even);
     const byCh = new Map(set.map((p) => [p.ch, p]));
-    for (const g of part) placedCache.set(g.char + hash(g.png), byCh.get(g.char) || null);
+    for (const g of part) placedCache.set(key(g), byCh.get(g.char) || null);
     if (onProgress) onProgress(Math.min(i + 400, todo.length), todo.length);
   }
-  return list.map((g) => placedCache.get(g.char + hash(g.png))).filter(Boolean);
+  return list.map((g) => placedCache.get(key(g))).filter(Boolean);
 }
 const useAI = () => col.ai.size > 0 && $("pv-use-ai").checked;
 // 글꼴에 넣을 글자: 직접 쓴 글자(고른 후보), 없으면 AI 글자
@@ -608,14 +619,13 @@ function fontSources(aiFilter) {
 }
 async function ensureFont() {
   const textAI = new Set([...$("pv-text").value].filter((c) => col.ai.has(c)));
-  const key = `${colVersion}|${useAI()}|${[...textAI].sort().join("")}`;
+  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${[...textAI].sort().join("")}`;
   if (pv.key === key && pv.family) return;
   if (pv.building) { await pv.building; return ensureFont(); }
   pv.building = (async () => {
     const { list, aiChars } = fontSources(textAI);
     if (!list.length) { Object.assign(pv, { family: null, chars: new Set(), aiChars: new Set(), key }); return; }
-    const fresh = list.filter((g) => !placedCache.has(g.char + hash(g.png))).length;
-    if (fresh > 20) $("pv-status").textContent = `글꼴을 만드는 중입니다… (${fresh}자)`;
+    $("pv-status").textContent = "글꼴을 만드는 중입니다…";
     const set = await placeMany(list, (i, n) => { if (n > 20) $("pv-status").textContent = `글꼴을 만드는 중입니다… (${i}/${n})`; });
     const bytes = buildTTF(set, "Preview");
     const family = `HandPreview${++pv.faceNo}`;
@@ -814,6 +824,10 @@ const showPvSize = () => { $("pv-size-val").textContent = $("pv-size").value + "
 showPvSize();
 $("pv-text").addEventListener("input", schedulePreview);
 $("pv-use-ai").addEventListener("change", refreshPreview);
+const showWeight = () => { $("pv-weight-val").textContent = $("pv-weight").value + "%"; $("pv-weight").disabled = !$("pv-even").checked; };
+showWeight();
+$("pv-even").addEventListener("change", () => { showWeight(); refreshPreview(); });
+$("pv-weight").addEventListener("input", () => { showWeight(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
 $("pv-mark-ai").addEventListener("change", renderPreview);
 $("ai-clear").addEventListener("click", (e) => clearAI(e.currentTarget));
 $("pv-size").addEventListener("input", () => { showPvSize(); renderPreview(); });

@@ -38,6 +38,83 @@ function inkBounds({ a, s }) {
   return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
 }
 
+// ---------- 획 굵기 재기와 고르게 맞추기 ----------
+// 획 굵기(픽셀) ≈ 2 × 잉크 넓이 ÷ 잉크 둘레  (가늘고 긴 획이면 둘레가 길이의 두 배쯤이므로)
+function strokeWidth({ a, s }) {
+  let area = 0, per = 0;
+  const ink = (x, y) => x >= 0 && y >= 0 && x < s && y < s && a[y * s + x] >= 0.5;
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    if (!ink(x, y)) continue;
+    area++;
+    per += !ink(x - 1, y) + !ink(x + 1, y) + !ink(x, y - 1) + !ink(x, y + 1);
+  }
+  return per ? (2 * area) / per : 0;
+}
+// 정확한 유클리드 거리 변환 (Felzenszwalb): 각 칸에서 가장 가까운 "on" 칸까지 거리
+function distanceTo(on, s) {
+  const INF = 1e12, f = new Float64Array(s), d = new Float64Array(s), v = new Int32Array(s), z = new Float64Array(s + 1);
+  const g = new Float64Array(s * s);
+  for (let i = 0; i < s * s; i++) g[i] = on[i] ? 0 : INF;
+  const pass = (get, set) => {
+    for (let q = 0; q < s; q++) f[q] = get(q);
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < s; q++) {
+      let t;
+      while ((t = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])) <= z[k]) k--;
+      k++; v[k] = q; z[k] = t; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < s; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + f[v[k]]; }
+    for (let q = 0; q < s; q++) set(q, d[q]);
+  };
+  for (let x = 0; x < s; x++) pass((q) => g[q * s + x], (q, val) => { g[q * s + x] = val; });
+  for (let y = 0; y < s; y++) pass((q) => g[y * s + q], (q, val) => { g[y * s + q] = val; });
+  for (let i = 0; i < s * s; i++) g[i] = Math.sqrt(g[i]);
+  return g;
+}
+// 획을 r픽셀만큼 양쪽으로 굵게(r>0) 또는 가늘게(r<0) 한다.
+// 1픽셀 단위로는 반 픽셀 차이를 못 맞추므로 K배로 키운 그림에서 다듬고, 키운 그림을 그대로 돌려준다
+const THICK_K = 3;
+function adjustThickness({ a, s }, r) {
+  const K = THICK_K, rk = r * K;
+  const pad = Math.ceil(Math.max(0, rk)) + 2, n = s * K, S = n + pad * 2, inside = new Uint8Array(S * S);
+  for (let y = 0; y < n; y++) {
+    const sy = Math.min(s - 1.001, Math.max(0, (y + 0.5) / K - 0.5)), y0 = sy | 0, fy = sy - y0;
+    for (let x = 0; x < n; x++) {
+      const sx = Math.min(s - 1.001, Math.max(0, (x + 0.5) / K - 0.5)), x0 = sx | 0, fx = sx - x0, i = y0 * s + x0;
+      const v = (a[i] * (1 - fx) + a[i + 1] * fx) * (1 - fy) + (a[i + s] * (1 - fx) + a[i + s + 1] * fx) * fy;
+      inside[(y + pad) * S + x + pad] = v >= 0.5 ? 1 : 0;
+    }
+  }
+  const out = new Float32Array(S * S);
+  if (rk >= 0) {
+    const d = distanceTo(inside, S); // 잉크까지 거리
+    for (let i = 0; i < S * S; i++) out[i] = Math.min(1, Math.max(0, rk + 0.5 - d[i]));
+  } else {
+    const bg = inside.map((v) => 1 - v), d = distanceTo(bg, S); // 바탕까지 거리
+    for (let i = 0; i < S * S; i++) out[i] = inside[i] ? Math.min(1, Math.max(0, d[i] + rk + 0.5)) : 0;
+  }
+  return { a: out, s: S, k: K };
+}
+// 글자 종류별 크기 배율 (placeGlyph와 같은 규칙) — 굵기를 글꼴 단위로 비교할 때 쓴다
+function fitScale(ch, b, dotScale) {
+  const bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch);
+  if (kind === "hangul" || kind === "jamo") return FIT[kind].size / Math.max(bw, bh);
+  if (kind === "tall") return FIT.tall.height / bh;
+  return dotScale;
+}
+// 한글 글자들의 보통 획 굵기(글꼴 단위). 고르게 맞출 때의 기준
+async function medianStrokeWidth(glyphs) {
+  const ws = [];
+  for (const g of glyphs) {
+    if (kindOf(g.char) !== "hangul") continue;
+    const al = await glyphAlpha(g.png), b = inkBounds(al);
+    if (b) ws.push(strokeWidth(al) * fitScale(g.char, b, 1));
+  }
+  ws.sort((p, q) => p - q);
+  return ws.length ? ws[ws.length >> 1] : 0;
+}
+
 // ---------- 윤곽선 따기 (마칭 스퀘어) ----------
 // 잉크 0.5 경계를 따라 닫힌 선들을 만든다. 잉크가 늘 진행 방향 왼쪽에 오도록 이어서
 // 바깥 윤곽과 구멍(ㅇ의 안쪽 등)의 방향이 자동으로 반대가 된다.
@@ -139,19 +216,36 @@ function placeGlyph(ch, alpha, dotScale) {
     ox = side;
     oy = ch === "." ? bh * s : 140; // 마침표는 기준선 위, 쉼표는 기준선 아래로 조금 내려간다
   }
+  const k = alpha.k || 1; // 굵기를 맞추느라 키운 그림이면 그만큼 기준도 키운다
   const loops = traceContours(alpha)
-    .filter((l) => Math.abs(area(l)) > 4)
-    .map((l) => simplify(l, 0.45).map(([x, y]) => [Math.round((x - b.x0) * s + ox), Math.round(oy - (y - b.y0) * s)]))
+    .filter((l) => Math.abs(area(l)) > 4 * k * k)
+    .map((l) => simplify(l, 0.45 * k).map(([x, y]) => [Math.round((x - b.x0) * s + ox), Math.round(oy - (y - b.y0) * s)]))
     .map((l) => l.filter((p, i) => { const q = l[(i + l.length - 1) % l.length]; return p[0] !== q[0] || p[1] !== q[1]; }))
     .filter((l) => l.length >= 3);
   return { ch, adv, loops, scale: s };
 }
 
 // 모인 글자 전체를 맞춘다. glyphs: [{char, png}]
-async function buildGlyphSet(glyphs, onProgress) {
+// even: 획 굵기를 글꼴 단위 even(예: 60)으로 고르게 맞춘다. 0이면 그대로 둔다
+async function buildGlyphSet(glyphs, onProgress, even = 0) {
   const alphas = [];
   for (let i = 0; i < glyphs.length; i++) {
-    alphas.push({ ch: glyphs[i].char, alpha: await glyphAlpha(glyphs[i].png) });
+    let alpha = await glyphAlpha(glyphs[i].png);
+    const b = even ? inkBounds(alpha) : null;
+    if (b && kindOf(glyphs[i].char) !== "dot") {
+      // 지금 굵기(픽셀)와 원하는 굵기(글꼴 단위 → 이 글자 배율로 픽셀)의 차이의 반만큼 양쪽으로
+      // 굵기 재는 방법이 정확하지 않아서, 한 번 맞춘 뒤 다시 재어 남은 차이만큼 한 번 더 고친다
+      const ch = glyphs[i].char, sc = fitScale(ch, b, 1), w = strokeWidth(alpha), lim = (r) => Math.max(-w * 0.45, Math.min(8, r));
+      let r = lim((even / sc - w) / 2), adj = adjustThickness(alpha, r);
+      const b2 = inkBounds(adj);
+      if (b2) {
+        const now = strokeWidth(adj) * fitScale(ch, b2, 1); // 글꼴 단위
+        r = lim(r + (even - now) / sc / 2);
+        adj = adjustThickness(alpha, r);
+      }
+      alpha = adj;
+    }
+    alphas.push({ ch: glyphs[i].char, alpha });
     if (onProgress && i % 20 === 0) onProgress(i, glyphs.length);
   }
   // 마침표·쉼표는 크기를 늘리면 안 되므로, 한글 글자들의 보통 배율을 그대로 쓴다
