@@ -255,7 +255,8 @@ function renderStatus() {
     if (filter === "choice" && !need) continue;
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "cell" + (have ? " have" : "") + (need ? " need" : "");
+    b.className = "cell" + (have ? " have" : "") + (need ? " need" : "") + (ch === detailChar ? " current" : "");
+    b.dataset.ch = ch;
     b.setAttribute("aria-label", have ? `${ch}, 후보 ${have.length}개${need ? ", 고를 것 있음" : ""}` : `${ch}, 아직 없음`);
     if (have) {
       const img = document.createElement("img");
@@ -328,7 +329,7 @@ function openDetail(ch) {
   $("detail-next").hidden = !nextChoice(ch);
   $("detail-left").textContent = left ? `고를 글자 ${left}자 남음 · 숫자 키 1~${Math.min(9, list.length)}로도 고를 수 있습니다` : "고를 글자를 모두 골랐습니다.";
   $("detail").hidden = false;
-  $("detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  syncDrawer();
 }
 
 // ================= 사진으로 글자 넣기: 여러 장을 한 번에 =================
@@ -605,7 +606,7 @@ async function processFiles(files, isSample) {
   const ok = items.filter((it) => it.warped).length;
   const pages = items.filter((it) => it.page).map((it) => it.page).sort((a, b) => a - b);
   if (!ok) setStatus("사진에서 양식을 찾지 못했습니다. 아래 안내를 보고 다시 찍어 주세요.", "error");
-  else if (isSample) setStatus("예시 사진을 잘랐습니다. 내 사진은 '양식 사진 고르기'로 여러 장을 한 번에 고를 수 있습니다.", "ok");
+  else if (isSample) setStatus("예시 사진을 잘랐습니다. 내 사진은 '사진 고르기'를 누르거나 이 창으로 끌어다 놓으면 됩니다.", "ok");
   else setStatus(`사진 ${list.length}장을 처리했습니다${pages.length ? ` (${pages.map((p) => p + "장").join(", ")})` : ""}. 확인한 뒤 아래 '모음에 넣기'를 눌러 주세요.`, "ok");
   document.body.dataset.done = ok ? String(ok) : "error";
 }
@@ -697,7 +698,7 @@ function fontSources(aiFilter) {
   return { list: list.concat(ai), aiChars: new Set(ai.map((g) => g.char)) };
 }
 async function ensureFont() {
-  const textAI = new Set([...$("pv-text").value].filter((c) => col.ai.has(c)));
+  const textAI = new Set([...($("pv-text").value + homeText())].filter((c) => col.ai.has(c)));
   const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${$("pv-size-even").value}|${$("pv-prop").checked}|${[...textAI].sort().join("")}`;
   if (pv.key === key && pv.family) return;
   if (pv.building) { await pv.building; return ensureFont(); }
@@ -775,6 +776,8 @@ async function downloadFont() {
     const filename = `handwriting-font-${today()}.ttf`;
     await saveFile(filename, bytes, "font/ttf");
     const fb = set.filter((g) => g.fallback).length;
+    try { localStorage.setItem("fontSaved", "1"); } catch {}
+    renderHome();
     say(`"${filename}" (${set.length}자${aiChars.size ? `, 그중 AI가 만든 글자 ${aiChars.size}자` : ""}${fb ? `, 나눔손글씨 붓 영문 ${fb}자` : ""}, ${Math.round(bytes.length / 1024)}KB)를 저장했습니다. 글꼴 이름은 "${name}"입니다.` +
       (fb ? " 나눔손글씨 붓 영문이 들어 있어 이 글꼴은 SIL 오픈 폰트 라이선스(OFL 1.1)를 따릅니다. 개인적으로 쓰는 데는 제한이 없습니다." : ""), "ok");
   } catch (e) {
@@ -839,7 +842,9 @@ async function renderAIPanel() {
   let rec = null;
   try { rec = await aiModelGet(); } catch {}
   if (seq !== aiPanelSeq) return; // 더 나중에 부른 것이 그린다
-  $("ai-model-state").textContent = rec ? `AI 모델 준비됨 (${rec.name}, ${Math.round(rec.size / 1e6)}MB). 다음부터는 고르지 않아도 됩니다.` : "AI 모델 파일이 아직 없습니다. 처음 한 번만 골라 주세요.";
+  $("ai-model-state").textContent = rec ? (DESKTOP ? "AI 모델 준비됨 (프로그램에 들어 있습니다)" : `AI 모델 준비됨 (${rec.name}, ${Math.round(rec.size / 1e6)}MB). 다음부터는 고르지 않아도 됩니다.`) : "AI 모델 파일이 아직 없습니다. 아래 'AI 모델 파일'에서 처음 한 번만 골라 주세요.";
+  $("ai-model-box").hidden = !!(DESKTOP && rec);
+  if (!rec) $("ai-model-box").open = true;
   $("ai-model-clear").hidden = !rec;
   const { refs, skip } = aiInputs(), plan = aiPlan(refs.map((r) => r.char), skip);
   const fixed = [...col.ai.values()].filter((g) => g.orig).length;
@@ -847,7 +852,7 @@ async function renderAIPanel() {
     : `본보기 ${refs.length}자로 ${plan.targets.length.toLocaleString("ko-KR")}자를 만들 수 있습니다.` +
       (plan.lack.length ? ` 아직 없는 조각(${plan.lack.join(" ")})이 들어간 글자는 만들 수 없습니다.` : "") +
       (col.ai.size ? ` 지금 있는 AI 글자는 새로 만든 것으로 바뀝니다${fixed ? ` (손으로 고친 ${fixed}자는 그대로)` : ""}.` : "") +
-      ` 일꾼 ${aiWorkers()}개로 만듭니다 (보통 컴퓨터에서 15~40분).`;
+      " 보통 컴퓨터에서 20~40분쯤 걸리고, 그동안 이 창을 열어 두면 됩니다.";
   $("ai-run").disabled = !rec || !plan.targets.length || !!aiRun.stopper;
 }
 async function startAI() {
@@ -944,7 +949,6 @@ async function loadImg(src) { const img = new Image(); img.src = src; await img.
 function editAI(ch, back) {
   const g = col.ai.get(ch);
   if (!g) return false;
-  if (back) showTab("status");
   openEditor(ch, g, back);
   return true;
 }
@@ -965,7 +969,8 @@ async function openEditor(ch, g, back = null) {
   setTool(edTool);
   $("editor").hidden = false;
   edView(); edMini(); edButtons();
-  $("editor").scrollIntoView({ block: "start", behavior: "smooth" });
+  $("editor").scrollTop = 0; // 지난번에 내려 둔 자리가 아니라 맨 위에서 연다
+  $("ed-canvas").focus({ preventScroll: true });
 }
 function edOpen() { return ed.data && !$("editor").hidden; }
 function setTool(t) {
@@ -1111,13 +1116,170 @@ function closeEditor() {
 
 // ================= 탭과 시작 =================
 function showTab(name) {
+  if (!document.querySelector(`[data-panel="${name}"]`)) name = "home";
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
   for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
   try { localStorage.setItem("tab", name); } catch {}
-  if (name === "add" && !items.length && SAMPLE.startsWith("data:")) runSample();
+  if (name !== "status") closeDetail();
+  $("content").scrollTop = 0; window.scrollTo(0, 0);
+  if (name === "home") renderHome();
+  if (name === "form") renderFormThumb();
   if (name === "preview") refreshPreview();
 }
-function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
+function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); renderHome(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else closeDetail(); } }
+
+// ================= 옆 창(후보 고르기)과 가운데 창(고치기) =================
+function syncDrawer() {
+  const open = !$("detail").hidden;
+  $("app").classList.toggle("drawer-open", open);
+  for (const c of document.querySelectorAll(".cell.current")) c.classList.remove("current");
+  if (open && detailChar) { const c = document.querySelector(`.cell[data-ch="${CSS.escape(detailChar)}"]`); if (c) c.classList.add("current"); }
+}
+function closeDetail() { $("detail").hidden = true; detailChar = null; syncDrawer(); }
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!$("editor").hidden) closeEditor(); else if (!$("detail").hidden) closeDetail();
+});
+
+// ================= 처음 화면: 다음에 할 일, 진행, 내 글씨로 쓴 문장 =================
+const DESKTOP = window.desktop && window.desktop.isDesktop ? window.desktop : null;
+const HOME_TEXT = "죽는 날까지 하늘을 우러러\n한 점 부끄럼이 없기를";
+function homeText() { try { return localStorage.getItem("homeText") || HOME_TEXT; } catch { return HOME_TEXT; } }
+function fontSaved() { try { return localStorage.getItem("fontSaved") === "1"; } catch { return false; } }
+// 지금 해야 할 한 가지
+function nextStep() {
+  const { got, left, choice } = counts();
+  if (!col.byChar.size) return { tab: "form", icon: "i-print", title: "양식을 인쇄해 손글씨를 써 주세요", desc: "A4 4장입니다. 4장째(영문)는 쓰지 않아도 됩니다.", btn: "양식 인쇄하러 가기" };
+  if (left > 0) {
+    let page = 1;
+    for (let p = 1; p <= PAGES; p++) { const cs = CHARS.slice((p - 1) * PER_PAGE, p * PER_PAGE).filter((c) => !OPTIONAL.has(c)); if (cs.some((c) => !col.byChar.has(c))) { page = p; break; } }
+    return { tab: "add", icon: "i-camera", title: `${page}장 사진을 넣어 주세요`, desc: `꼭 써야 할 글자가 ${left}자 남았어요. 다 쓴 양식을 찍어 넣으면 됩니다. 빠진 글자만 모아 '다시 쓸 종이'로 인쇄할 수도 있어요.`, btn: "사진 넣으러 가기" };
+  }
+  if (choice > 0) return { tab: "status", filter: "choice", icon: "i-pen", title: `고를 글자 ${choice}자를 골라 주세요`, desc: "같은 글자를 여러 번 쓴 것이 있어요. 가장 마음에 드는 글씨 하나를 고르면 됩니다.", btn: "차례로 고르기" };
+  if (!col.ai.size) return { tab: "ai", icon: "i-spark", title: "나머지 한글을 AI로 채워요", desc: "직접 쓴 글씨체로 나머지 한글을 이 컴퓨터 안에서 만듭니다. 20~40분쯤 걸립니다.", btn: "AI로 채우러 가기" };
+  return { tab: "preview", icon: "i-font", title: fontSaved() ? "글꼴을 다시 저장할 수 있어요" : "글꼴 파일로 저장해요", desc: "문장을 쳐서 미리 보고, 굵기와 크기를 다듬은 뒤 글꼴 파일(.ttf)로 저장합니다.", btn: "글꼴 만들러 가기" };
+}
+function stepStates() {
+  const { got, left, choice } = counts(), n = nextStep();
+  const st = [
+    { tab: "form", t: "양식 인쇄", done: col.byChar.size > 0, small: col.byChar.size ? "인쇄해서 썼어요" : "A4 4장" },
+    { tab: "add", t: "사진 넣기", done: left === 0, small: left === 0 ? "필수 글자를 다 모았어요" : `${got} / ${REQUIRED.length}자` },
+    { tab: "status", t: "글자 다듬기", done: left === 0 && choice === 0, small: choice ? `고를 글자 ${choice}자` : left === 0 ? "고를 글자 없음" : "고르고 고치기" },
+    { tab: "ai", t: "AI로 채우기", done: col.ai.size > 0, small: col.ai.size ? `AI 글자 ${col.ai.size.toLocaleString("ko-KR")}자` : "나머지 1만 1천 자" },
+    { tab: "preview", t: "글꼴 만들기", done: fontSaved(), small: fontSaved() ? "저장했어요" : "미리 보고 저장" },
+  ];
+  for (const s of st) s.state = s.tab === n.tab ? "next" : s.done ? "done" : "";
+  return st;
+}
+function renderHome() {
+  const { got, choice } = counts(), n = nextStep(), steps = stepStates();
+  // 왼쪽 막대: 단계마다 끝남/다음 표시와 짧은 설명
+  for (const s of steps) {
+    const b = $("tab-" + s.tab); b.dataset.state = s.state;
+    const sm = $("st-" + s.tab); if (sm) sm.textContent = s.state === "next" ? "지금 할 차례" : s.small;
+    b.querySelector(".num").innerHTML = s.done && s.state !== "next" ? '<svg class="ic" style="width:16px;height:16px"><use href="#i-check"/></svg>' : String(steps.indexOf(s) + 1);
+  }
+  const pct = Math.floor((got / REQUIRED.length) * 100);
+  $("home-pct").textContent = pct + "%";
+  $("home-got").textContent = `${REQUIRED.length}자 중 ${got}자`;
+  $("home-ring").style.strokeDashoffset = String(314.16 * (1 - got / REQUIRED.length));
+  $("home-choice").textContent = choice;
+  $("home-ai").textContent = col.ai.size.toLocaleString("ko-KR");
+  $("home-latin").textContent = `${[...OPTIONAL].filter((c) => col.byChar.has(c)).length}/${OPTIONAL.size}`;
+  $("next-title").textContent = n.title;
+  $("next-desc").textContent = n.desc;
+  $("next-btn").textContent = n.btn;
+  $("next-icon").setAttribute("href", "#" + n.icon);
+  $("home-title").textContent = !col.byChar.size ? "손글씨로 나만의 글꼴을 만들어요" : got === REQUIRED.length && col.ai.size ? "글꼴이 거의 다 되었어요" : "내 손글씨가 글꼴이 되어 가는 중이에요";
+  const j = $("journey");
+  j.replaceChildren(...steps.map((s, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "j-step"; b.dataset.state = s.state;
+    b.innerHTML = `<span class="num">${s.done && s.state !== "next" ? '<svg class="ic" style="width:15px;height:15px"><use href="#i-check"/></svg>' : i + 1}</span><b></b><small></small>`;
+    b.querySelector("b").textContent = s.t; b.querySelector("small").textContent = s.state === "next" ? "지금 할 차례" : s.small;
+    b.addEventListener("click", () => showTab(s.tab));
+    return b;
+  }));
+  if (!document.querySelector('[data-panel="home"]').hidden) renderSpecimen();
+}
+// 지금 모인 글씨로 쓴 문장 (아직 없는 글자는 회색 기본 글꼴)
+let specTimer = 0;
+function renderSpecimen() {
+  const el = $("home-spec"), text = homeText();
+  const draw = () => {
+    el.style.fontFamily = pv.family ? `"${pv.family}", var(--font)` : "";
+    el.replaceChildren();
+    let missing = 0;
+    for (const ch of text) {
+      if (/\s/.test(ch) || (pv.family && pv.chars.has(ch))) { el.append(document.createTextNode(ch)); continue; }
+      const sp = document.createElement("span"); sp.className = "missing"; sp.textContent = ch; el.append(sp); missing++;
+    }
+    $("home-spec-note").textContent = !col.byChar.size ? "글자를 모으면 이 문장이 내 글씨로 바뀝니다." : missing ? "회색 글자는 아직 모으지 않은 글자입니다." : "모두 내 글씨입니다.";
+  };
+  draw();
+  if (!col.byChar.size && !col.ai.size) return;
+  clearTimeout(specTimer);
+  specTimer = setTimeout(async () => { await ensureFont(); draw(); }, 50);
+}
+$("home-spec-edit").addEventListener("click", () => {
+  let box = $("home-spec-input");
+  if (box) { box.remove(); return; }
+  box = document.createElement("textarea"); box.id = "home-spec-input"; box.rows = 2; box.value = homeText();
+  box.setAttribute("aria-label", "처음 화면에 보일 문장");
+  box.addEventListener("input", () => { try { localStorage.setItem("homeText", box.value || HOME_TEXT); } catch {} renderSpecimen(); });
+  $("home-spec").after(box); box.focus();
+});
+$("next-go").addEventListener("click", () => {
+  const n = nextStep();
+  showTab(n.tab);
+  if (n.filter === "choice") $("go-choice").click();
+});
+$("brand").addEventListener("click", (e) => { e.preventDefault(); showTab("home"); });
+
+// ================= 양식: 미리보기와 인쇄 =================
+function renderFormThumb() {
+  const box = $("form-thumb");
+  if (!box.firstChild) box.innerHTML = sheetSvg(L, 1, PAGES, null, "손글씨 모으기 양식");
+}
+async function printForm(kind) {
+  if (!DESKTOP) return downloadSheet(kind);
+  const msg = kind === "blank" ? $("blank-msg") : $("rw-msg");
+  let active = null, title = "손글씨 모으기 양식";
+  if (kind === "rewrite") {
+    const list = rewriteList();
+    if (!list.length) { msg.textContent = "다시 쓸 글자가 없습니다. 먼저 글자를 골라 담아 주세요."; msg.dataset.kind = "error"; return; }
+    active = new Set(list.map((c) => CHARS.indexOf(c))); title = `다시 쓰기 종이 (${list.length}자)`;
+  }
+  msg.textContent = "인쇄 창을 여는 중입니다…"; msg.dataset.kind = "";
+  const r = await DESKTOP.printHtml(sheetDocument(L, active, title));
+  msg.textContent = r && r.ok ? "인쇄를 보냈습니다. 용지는 A4, 배율은 100%(실제 크기)로 해 주세요." : r && r.canceled ? "인쇄를 취소했습니다." : "인쇄하지 못했습니다. 'PDF로 저장'을 눌러 저장한 뒤 인쇄해 보세요.";
+  msg.dataset.kind = r && r.ok ? "ok" : "";
+}
+$("form-print").addEventListener("click", () => printForm("blank"));
+if (DESKTOP) {
+  $("blank-download").textContent = "PDF로 저장";
+  $("rw-download").lastChild.textContent = "다시 쓸 종이 인쇄";
+} else {
+  $("form-print-label").textContent = "양식 받기 (인쇄용 파일)";
+  $("blank-download").hidden = true;
+}
+
+// ================= 사진을 창에 끌어다 놓기 =================
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+window.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove("dragging"); });
+window.addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  const fs = [...e.dataTransfer.files];
+  const json = fs.find((f) => /\.json$/i.test(f.name)), imgs = fs.filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name));
+  if (json && !imgs.length) { showTab("backup"); loadBackup(json); return; }
+  if (!imgs.length) return;
+  showTab("add");
+  setStatus(`사진 ${imgs.length}장을 받았습니다. 처리를 시작합니다…`);
+  processFiles(imgs, false);
+});
 
 const showThr = () => { $("thr-val").textContent = $("thr").value; };
 showThr();
@@ -1153,8 +1315,14 @@ $("pv-mark-ai").addEventListener("change", renderPreview);
 $("ai-clear").addEventListener("click", (e) => clearAI(e.currentTarget));
 $("pv-size").addEventListener("input", () => { showPvSize(); renderPreview(); });
 $("pv-download").addEventListener("click", downloadFont);
-$("rw-download").addEventListener("click", () => downloadSheet("rewrite"));
-$("blank-download").addEventListener("click", () => downloadSheet("blank"));
+$("rw-download").addEventListener("click", () => printForm("rewrite"));
+$("blank-download").addEventListener("click", async () => {
+  if (!DESKTOP) return downloadSheet("blank");
+  const msg = $("blank-msg");
+  const r = await DESKTOP.savePdf(sheetDocument(L, null, "손글씨 모으기 양식"), `handwriting-form-${today()}.pdf`);
+  msg.textContent = r && r.ok ? `PDF를 저장했습니다: ${r.path}` : r && r.canceled ? "저장을 취소했습니다." : "PDF를 저장하지 못했습니다.";
+  msg.dataset.kind = r && r.ok ? "ok" : "";
+});
 $("rw-missing").addEventListener("click", () => setRewrite([...rewriteList(), ...REQUIRED.filter((c) => !col.byChar.has(c))]));
 $("rw-clear").addEventListener("click", () => setRewrite([]));
 $("detail-rewrite").addEventListener("click", () => {
@@ -1209,6 +1377,7 @@ $("ai-stop").addEventListener("click", () => {
 $("ai-edit-char").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aiEditGo(); } });
 $("ed-canvas").addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  $("editor").scrollTop = 0; // 지난번에 내려 둔 자리가 아니라 맨 위에서 연다
   $("ed-canvas").focus({ preventScroll: true }); // 화살표 키가 편집 창에 오도록
   $("ed-canvas").setPointerCapture(e.pointerId);
   // 이동 도구나 마우스 가운데 단추: 확대한 화면을 끌어서 옮긴다
@@ -1269,7 +1438,7 @@ document.addEventListener("keydown", (e) => {
   const use = b && b.querySelector("button");
   if (use && !use.disabled) { e.preventDefault(); use.click(); }
 });
-$("detail-close").addEventListener("click", () => { $("detail").hidden = true; detailChar = null; });
+$("detail-close").addEventListener("click", closeDetail);
 for (const b of document.querySelectorAll("[data-tab]")) b.addEventListener("click", () => showTab(b.dataset.tab));
 for (const b of document.querySelectorAll("[data-filter]")) b.addEventListener("click", () => {
   filter = b.dataset.filter;
@@ -1286,9 +1455,16 @@ $("go-backup").addEventListener("click", () => showTab("backup"));
 (async () => {
   try { await loadCollection(); }
   catch { $("store-error").hidden = false; }
+  $("brand-logo").src = BRAND_LOGO.src;
+  // 프로그램(데스크톱)으로 열었으면 들어 있는 AI 모델을 처음 한 번 넣어 둔다
+  if (DESKTOP) {
+    try {
+      if (!(await aiModelGet())) { const buf = await DESKTOP.readModel(); if (buf) await aiModelSave(new File([buf], "handwriting-ai-model.bin")); }
+    } catch {}
+  }
   renderStatus(); renderBackupState(); renderRewrite(); renderAIPanel();
   let tab = null;
   try { tab = localStorage.getItem("tab"); } catch {}
-  showTab(tab || (col.byChar.size ? "status" : "add"));
+  showTab(tab || "home");
   document.body.dataset.ready = "1";
 })();

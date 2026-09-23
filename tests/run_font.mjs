@@ -22,7 +22,6 @@ await page.waitForFunction(() => document.body.dataset.ready === "1");
 
 // 양식 한 장 넣기
 await page.click("#tab-add");
-await page.waitForFunction(() => document.body.dataset.done);
 await page.evaluate(() => { document.body.dataset.done = ""; });
 await page.setInputFiles("#file", ["p1-straight", "p2-tilted", "p3-tilted"].map((n) => path.join(root, "tests", "photos", n + ".jpg")));
 await page.waitForFunction(() => document.body.dataset.done !== "", null, { timeout: 60000 });

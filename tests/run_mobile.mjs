@@ -17,7 +17,6 @@ for (const dev of ["iPhone 13", "Pixel 7"]) {
   await page.goto("file://" + path.join(root, "cutter", "index.html"));
   await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.tap("#tab-add");
-  await page.waitForFunction(() => document.body.dataset.done);
   await page.evaluate(() => { document.body.dataset.done = ""; });
   // 버튼 글자 부분을 손가락으로 누른다
   const [chooser] = await Promise.all([

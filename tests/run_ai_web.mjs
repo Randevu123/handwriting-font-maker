@@ -19,7 +19,7 @@ await page.waitForFunction(() => document.body.dataset.ready === "1");
 await page.click("#tab-backup");
 await page.setInputFiles("#backup-file", process.env.BACKUP);
 await page.waitForFunction(() => /불러왔습니다/.test(document.getElementById("backup-msg").textContent), null, { timeout: 120000 });
-await page.click("#tab-status");
+await page.click("#tab-ai");
 
 check(await page.$eval("#ai-run", (e) => e.disabled) && /아직 없습니다/.test(await page.textContent("#ai-model-state")), "모델 파일이 없으면 시작 단추가 막혀 있음");
 await page.setInputFiles("#ai-model-file", process.env.MODEL);
@@ -31,7 +31,7 @@ check(/자를 만들 수 있습니다/.test(plan), `만들 수 있는 글자 안
 // 새로 고쳐도 모델 파일은 남아 있다
 await page.reload();
 await page.waitForFunction(() => document.body.dataset.ready === "1");
-await page.click("#tab-status");
+await page.click("#tab-ai");
 await page.waitForFunction(() => /AI 모델 준비됨/.test(document.getElementById("ai-model-state").textContent));
 check(true, "새로 고쳐도 모델 파일이 남아 있음 (다시 고르지 않아도 됨)");
 

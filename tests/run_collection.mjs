@@ -54,7 +54,9 @@ check(await num(page, "n-got") === GOT, `양식을 넣고 두 자를 빼면 모�
 check(await rewrite(page) === "가각", `뺀 글자는 '다시 쓸 글자'에 담김: [${await rewrite(page)}]`);
 
 // 2) 다시 쓸 종이 받기
+await page.click("#tab-form");
 const [dlRw] = await Promise.all([page.waitForEvent("download"), page.click("#rw-download")]);
+await page.click("#tab-status");
 const rwPath = path.join(tmp, dlRw.suggestedFilename());
 await dlRw.saveAs(rwPath);
 const rwHtml = fs.readFileSync(rwPath, "utf-8");

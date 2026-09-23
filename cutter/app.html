@@ -1,478 +1,809 @@
-<title>손글씨 글자 모음</title>
+<!doctype html>
+<html lang="ko">
+<head>
+<title>자취 · 손글씨 글꼴 만들기</title>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
+  /* ===== 디자인 토큰: 로고 색(남색·주황·청록)과 종이 바탕 ===== */
   :root {
-    --ground: #f3f4f2;
+    --bg: #f6f4ee;          /* 종이 같은 바탕 */
+    --side: #efebe1;        /* 왼쪽 막대 */
     --surface: #ffffff;
-    --ink: #1c201f;
-    --muted: #5d6562;
-    --line: #d7dbd8;
-    --accent: #2f4a7a;
+    --surface-2: #faf8f3;
+    --ink: #17233a;         /* 로고 남색에 가까운 글자색 */
+    --muted: #5d6677;
+    --faint: #8a91a0;
+    --line: #e3ddd0;
+    --line-2: #d6cfbf;
+    --navy: #1f3a5f;        /* 주 버튼 */
+    --navy-ink: #ffffff;
+    --accent: #e8893a;      /* 다음에 할 일 (로고 주황) */
     --accent-ink: #ffffff;
-    --mark: #d23f2c;
-    --ok: #2e7d4f;
-    --warn: #a15c00;
+    --accent-soft: #fcebdc;
+    --teal: #2f8f84;        /* 끝난 것 (로고 청록) */
+    --teal-soft: #dcf0ec;
+    --warn: #b0630b;
+    --warn-soft: #fbeedd;
+    --mark: #c9432d;
+    --ok: #2f8f84;
     --paper: #ffffff;
     --glyph: #16181a;
+    --shadow: 0 1px 2px rgba(23, 35, 58, .06), 0 6px 20px rgba(23, 35, 58, .06);
+    --radius: 14px;
+    --font: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", system-ui, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --ground: #131615; --surface: #1c201f; --ink: #e6e9e7; --muted: #9ba39f;
-      --line: #333a37; --accent: #93acd9; --accent-ink: #10131a; --mark: #ff7a66;
-      --ok: #6fcf97; --warn: #f2b154;
+      --bg: #12161e; --side: #171c26; --surface: #1c2230; --surface-2: #202737;
+      --ink: #e8ecf3; --muted: #a3acbd; --faint: #7d8698; --line: #2c3444; --line-2: #394254;
+      --navy: #8fb0e0; --navy-ink: #0f1622; --accent: #f0a15c; --accent-ink: #1a1106; --accent-soft: #3a2a1b;
+      --teal: #6fcdbf; --teal-soft: #1d3633; --warn: #f2b154; --warn-soft: #3a2d18; --mark: #ff7a66; --ok: #6fcdbf;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
     }
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --ground: #131615; --surface: #1c201f; --ink: #e6e9e7; --muted: #9ba39f;
-    --line: #333a37; --accent: #93acd9; --accent-ink: #10131a; --mark: #ff7a66;
-    --ok: #6fcf97; --warn: #f2b154;
+    --bg: #12161e; --side: #171c26; --surface: #1c2230; --surface-2: #202737;
+    --ink: #e8ecf3; --muted: #a3acbd; --faint: #7d8698; --line: #2c3444; --line-2: #394254;
+    --navy: #8fb0e0; --navy-ink: #0f1622; --accent: #f0a15c; --accent-ink: #1a1106; --accent-soft: #3a2a1b;
+    --teal: #6fcdbf; --teal-soft: #1d3633; --warn: #f2b154; --warn-soft: #3a2d18; --mark: #ff7a66; --ok: #6fcdbf;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body {
-    margin: 0; background: var(--ground); color: var(--ink);
-    font: 16px/1.6 "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
-    padding-inline: 16px; padding-block: 20px 48px;
-  }
-  main { max-width: 760px; margin: 0 auto; display: grid; gap: 20px; }
-  h1 { font-size: 26px; line-height: 1.3; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
-  h2 { font-size: 18px; margin: 0 0 10px; text-wrap: balance; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
   p { margin: 0; }
-  .lede { color: var(--muted); margin-top: 6px; }
-  .lock { display: inline-flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 14px;
-          color: var(--ok); border: 1px solid currentColor; border-radius: 999px; padding: 2px 10px; }
-  section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
-  .tips { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
-  .controls { display: grid; gap: 14px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
+  h2 { font-size: 19px; line-height: 1.35; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+  h3 { font-size: 16px; margin: 0; }
+  a { color: var(--navy); }
+  .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.lg { width: 28px; height: 28px; }
+
+  /* ===== 틀: 왼쪽 단계 막대 + 오른쪽 작업 화면 ===== */
+  .app { display: grid; grid-template-columns: 264px 1fr; min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; background: var(--side); border-right: 1px solid var(--line);
+          display: flex; flex-direction: column; padding: 20px 14px 16px; gap: 6px; overflow-y: auto; }
+  .brand { display: block; padding: 4px 10px 14px; }
+  .brand img { width: 100%; max-width: 210px; height: auto; display: block; }
+  :root[data-theme="dark"] .brand img { background: #f6f4ee; border-radius: 10px; padding: 6px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand img { background: #f6f4ee; border-radius: 10px; padding: 6px; } }
+  .side-label { font-size: 12px; font-weight: 700; color: var(--faint); letter-spacing: .06em; padding: 14px 12px 4px; }
+  .nav-btn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--ink);
+             background: transparent; border: 0; border-radius: 10px; padding: 10px 12px; cursor: pointer; position: relative; }
+  .nav-btn:hover { background: rgba(31, 58, 95, .06); }
+  .nav-btn[aria-selected="true"] { background: var(--surface); box-shadow: var(--shadow); }
+  .nav-btn[aria-selected="true"]::before { content: ""; position: absolute; left: -14px; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--navy); }
+  .nav-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 14px; font-weight: 700;
+         border: 1.5px solid var(--line-2); color: var(--muted); background: var(--surface); font-variant-numeric: tabular-nums; }
+  .nav-btn[data-state="done"] .num { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .nav-btn[data-state="next"] .num { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .nav-t { display: grid; line-height: 1.3; min-width: 0; }
+  .nav-t b { font-weight: 700; font-size: 15.5px; }
+  .nav-t small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-btn[data-state="next"] .nav-t small { color: var(--accent); font-weight: 600; }
+  .side-foot { margin-top: auto; display: grid; gap: 8px; padding-top: 12px; }
+  .lock { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; color: var(--muted);
+          padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+  .lock .ic { width: 16px; height: 16px; color: var(--teal); margin-top: 1px; }
+
+  .content { min-width: 0; padding: 32px clamp(20px, 4vw, 48px) 64px; transition: padding-right .2s; }
+  .app.drawer-open .content { padding-right: calc(440px + 24px); }
+  .page { max-width: 1060px; margin: 0 auto; display: grid; gap: 20px; }
+  .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+  .eyebrow { font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .04em; margin-bottom: 6px; }
+  .lede { color: var(--muted); margin-top: 8px; max-width: 64ch; }
+
+  /* ===== 카드, 버튼, 입력 ===== */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
+  .card.flat { box-shadow: none; }
+  .stack { display: grid; gap: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  label.field { display: grid; gap: 4px; font-size: 15px; }
-  select, input[type=range] { font: inherit; }
-  select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-  .btn { font: inherit; font-weight: 600; padding: 12px 18px; border-radius: 8px; cursor: pointer;
-         border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
-  .btn.quiet { background: transparent; color: var(--accent); }
-  .btn:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
-  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .label { font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
   .hint { font-size: 14px; color: var(--muted); }
-  #status { font-weight: 600; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 700; font-size: 15.5px;
+         padding: 11px 18px; min-height: 44px; border-radius: 10px; cursor: pointer; border: 1px solid var(--navy);
+         background: var(--navy); color: var(--navy-ink); text-decoration: none; }
+  .btn.accent { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.big { font-size: 17px; padding: 14px 24px; min-height: 52px; border-radius: 12px; }
+  .btn.quiet { background: var(--surface); color: var(--ink); border-color: var(--line-2); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--navy); padding-inline: 10px; }
+  .btn.small { font-size: 14px; padding: 7px 12px; min-height: 36px; border-radius: 9px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: no-preference) { .btn { transition: filter .15s, transform .05s; } .btn:hover:not(:disabled) { filter: brightness(1.07); } .btn:active:not(:disabled) { transform: translateY(1px); } }
+  label.field { display: grid; gap: 6px; font-size: 15px; font-weight: 600; }
+  label.field .hint { font-weight: 400; }
+  /* 막대(슬라이더) 이름 옆에 지금 값 */
+  label.field:has(> input[type=range]) { grid-template-columns: 1fr auto; column-gap: 8px; }
+  label.field:has(> input[type=range]) > span[id$="-val"] { color: var(--navy); font-variant-numeric: tabular-nums; text-align: right; }
+  label.field:has(> input[type=range]) > input, label.field:has(> input[type=range]) > .hint { grid-column: 1 / -1; }
+  textarea, input[type=text] { font: inherit; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--line-2);
+                               background: var(--surface); color: var(--ink); width: 100%; resize: vertical; }
+  input[type=range] { width: 100%; accent-color: var(--navy); font: inherit; }
+  .check { display: inline-flex; gap: 8px; align-items: center; font-size: 15px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--navy); }
+  details > summary { cursor: pointer; font-weight: 700; color: var(--navy); list-style: none; display: flex; align-items: center; gap: 6px; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 4px; }
+  details[open] > summary::before { transform: rotate(45deg); }
+  .notice { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between;
+            padding: 12px 16px; border-radius: 12px; background: var(--warn-soft); border: 1px solid rgba(176, 99, 11, .3); font-size: 15px; }
+  .track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  #bar, #ai-bar { height: 100%; width: 0; background: var(--teal); border-radius: 999px; transition: width .3s; }
+  .tips { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink); }
+  .tips li::marker { color: var(--accent); }
+  .count-badge { font-size: 13px; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); vertical-align: 2px; font-variant-numeric: tabular-nums; }
+
+  /* ===== 처음 화면 ===== */
+  .home-grid { display: grid; gap: 20px; grid-template-columns: 1.5fr 1fr; }
+  .next { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; gap: 18px 22px; align-items: center;
+          background: var(--accent-soft); border-color: rgba(232, 137, 58, .35); }
+  .next .step-ic { width: 60px; height: 60px; border-radius: 16px; background: var(--accent); color: #fff; display: grid; place-items: center; }
+  .next h2 { font-size: 22px; }
+  .next p#next-desc { color: var(--muted); margin-top: 4px; }
+  .specimen { display: grid; gap: 14px; align-content: start; }
+  .spec-text { font-size: clamp(28px, 3.2vw, 42px); line-height: 1.4; color: var(--glyph); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; min-height: 2.8em;
+               padding: 16px 20px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
+  .spec-text .missing { font-family: var(--font); color: #bdb6a6; }
+  .progress-card { display: grid; gap: 16px; align-content: start; }
+  .ring-wrap { display: flex; align-items: center; gap: 18px; }
+  .ring { width: 116px; height: 116px; flex: none; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 11; }
+  .ring .bg { stroke: var(--line); } .ring .fg { stroke: var(--teal); stroke-linecap: round; transition: stroke-dashoffset .5s; }
+  .ring-num { display: grid; gap: 4px; }
+  .ring-num b { font-size: 38px; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .mini-stats div { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; }
+  .mini-stats b { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .mini-stats span { font-size: 12.5px; color: var(--muted); }
+  .journey { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .j-step { display: grid; gap: 6px; align-content: start; text-align: left; font: inherit; color: inherit; cursor: pointer;
+            background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .j-step:hover { border-color: var(--line-2); }
+  .j-step .num { width: 26px; height: 26px; font-size: 13px; }
+  .j-step[data-state="done"] .num { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .j-step[data-state="next"] { border: 2px solid var(--accent); padding: 13px; }
+  .j-step[data-state="next"] .num { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .j-step b { font-size: 15px; }
+  .j-step small { font-size: 13px; color: var(--muted); line-height: 1.4; }
+
+  /* ===== 1 양식 ===== */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  .sheet-thumb { width: 100%; max-width: 280px; border-radius: 8px; border: 1px solid var(--line); background: #fff; box-shadow: var(--shadow); overflow: hidden; }
+  .sheet-thumb svg { display: block; width: 100%; height: auto; }
+  .pages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .pages li { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 14px; padding: 10px 12px; border-radius: 10px;
+              border: 1px solid var(--line); background: var(--surface-2); font-variant-numeric: tabular-nums; }
+  .pages li.part { border-color: rgba(176, 99, 11, .35); background: var(--warn-soft); }
+  .pages li.done { border-color: transparent; background: var(--teal-soft); color: var(--teal); font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: inherit; font-size: 14px; padding: 6px 14px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line-2);
+          background: var(--surface); color: var(--ink); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: var(--navy-ink); font-weight: 700; }
+  .chip:focus-visible, .cell:focus-visible, .j-step:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .rw-chip { font-size: 17px; }
+
+  /* ===== 2 사진 ===== */
+  .drop { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 40px 24px; border-radius: var(--radius);
+          border: 2px dashed var(--line-2); background: var(--surface); transition: border-color .15s, background .15s; }
+  .drop > .ic.lg { width: 44px; height: 44px; color: var(--navy); }
+  .drop h2 { font-size: 21px; }
+  body.dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
+  .drop-veil { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; background: rgba(23, 35, 58, .5); color: #fff; font-size: 26px; font-weight: 700; pointer-events: none; }
+  body.dragging .drop-veil { display: grid; }
+  .file-btn { position: relative; overflow: hidden; }
+  .file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 100px; }
+  .file-btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #status { font-weight: 700; }
   #status[data-kind="error"] { color: var(--mark); }
   #status[data-kind="ok"] { color: var(--ok); }
-  .sample-note { font-size: 14px; color: var(--warn); font-weight: 600; }
-  .views { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-  figure { margin: 0; display: grid; gap: 6px; }
-  figure canvas { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
-  figcaption { font-size: 14px; color: var(--muted); }
-  .glyphs { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
-  .glyph { display: grid; gap: 4px; justify-items: center; }
-  .glyph .tile { width: 100%; aspect-ratio: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 6px;
-                 display: grid; place-items: center; overflow: hidden; }
-  .glyph canvas { width: 100%; height: 100%; }
-  .glyph .name { font-size: 20px; font-weight: 700; line-height: 1.1; }
-  .glyph .no { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .glyph.empty .tile { border-style: dashed; color: #9aa09d; font-size: 13px; }
-  .glyph.empty .name { color: var(--muted); }
-  @media (prefers-reduced-motion: no-preference) { .btn { transition: filter .15s; } .btn:hover { filter: brightness(1.08); } }
-
-  /* ---- 3단계: 탭, 현황, 백업 ---- */
-  .tabs { display: flex; gap: 6px; flex-wrap: wrap; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2;
-          background: var(--ground); padding-block: 8px; }
-  .tabs button { font: inherit; font-weight: 600; padding: 10px 14px; border-radius: 999px; cursor: pointer;
-                 border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
-  .tabs button:focus-visible, .chip:focus-visible, .cell:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .stat { display: grid; gap: 2px; }
-  .stat b { font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-  .stat span { font-size: 14px; color: var(--muted); }
-  .stat.left b { color: var(--muted); }
-  .stat.choice b { color: var(--warn); }
-  .track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 14px; }
-  #bar, #ai-bar { height: 100%; width: 0; background: var(--ok); }
-  #ai-msg { font-variant-numeric: tabular-nums; }
-  #ai-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
-  #ai-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
-  #bar-label { font-size: 14px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
-  .pages { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
-  .pages li { white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; font-size: 14px; padding: 6px 8px; border-radius: 6px;
-              border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-  .pages li.part { border-color: var(--warn); }
-  .pages li.done { border-color: var(--ok); color: var(--ok); }
-  .notice { border: 1px solid var(--warn); color: var(--ink); border-radius: 8px; padding: 10px 12px; font-size: 15px;
-            display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  .chip { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
-          background: transparent; color: var(--ink); cursor: pointer; }
-  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
-  .chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
-  .cell { position: relative; aspect-ratio: 1; border-radius: 6px; border: 1px dashed var(--line); background: transparent;
-          color: var(--muted); display: grid; place-items: center; padding: 0; font: inherit; }
-  .cell .nm { font-size: 20px; opacity: .55; }
-  .cell.have { border: 1px solid var(--line); background: var(--paper); cursor: pointer; }
-  .cell.have img { width: 100%; height: 100%; object-fit: contain; }
-  .cell.have .nm { position: absolute; left: 3px; top: 1px; font-size: 11px; opacity: 1; color: #6b716e; }
-  .cell.need { border: 2px solid var(--warn); }
-  .cell .count { position: absolute; right: 3px; bottom: 2px; font-size: 11px; font-weight: 700; color: var(--warn); }
-  .cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-  .cand { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
-  .cand.chosen { border: 2px solid var(--ok); }
-  .cand img { width: 100%; aspect-ratio: 1; background: var(--paper); border-radius: 4px; }
-  .btn.small { padding: 8px 12px; font-size: 14px; }
-  .btn:disabled { opacity: .5; cursor: default; }
-  #backup-msg[data-kind="ok"], #save-note[data-kind="ok"] { color: var(--ok); font-weight: 600; }
-  #backup-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
-  .stack { display: grid; gap: 12px; }
-
-  /* ---- 여러 장 사진 카드 ---- */
+  .save-bar { position: sticky; bottom: 16px; z-index: 5; display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; justify-content: space-between;
+              background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; box-shadow: 0 10px 30px rgba(23,35,58,.16); }
+  section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
   .photo { display: grid; gap: 12px; }
   .photo[data-state="error"] { border-color: var(--mark); }
-  .photo-head { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: start; }
-  .thumb { width: 96px; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+  .photo-head { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: start; }
+  .thumb { width: 96px; height: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
   .photo-info { display: grid; gap: 8px; justify-items: start; min-width: 0; }
   .photo-title { font-weight: 700; overflow-wrap: anywhere; }
   .page-pick { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
-  .tag { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .tag[data-kind="ok"] { color: var(--ok); border-color: currentColor; }
-  .tag[data-kind="warn"] { color: var(--warn); border-color: currentColor; font-weight: 600; }
+  select { font: inherit; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); }
+  .tag { font-size: 13px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .tag[data-kind="ok"] { color: var(--teal); background: var(--teal-soft); border-color: transparent; font-weight: 700; }
+  .tag[data-kind="warn"] { color: var(--warn); background: var(--warn-soft); border-color: transparent; font-weight: 700; }
   .err { color: var(--mark); font-weight: 600; }
-  details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
   .photo-body { display: grid; gap: 12px; margin-top: 12px; }
-  .pageview { width: 100%; max-width: 360px; height: auto; border: 1px solid var(--line); border-radius: 6px; }
-  .glyph .tile img { width: 100%; height: 100%; }
-
-  /* ---- 4단계: 미리보기 ---- */
-  textarea, input[type=text] { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
-                               background: var(--surface); color: var(--ink); width: 100%; resize: vertical; }
-  textarea:focus-visible, input[type=text]:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
-  .sheet-out { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 18px 16px; overflow-x: auto; }
-  #pv-out { color: var(--glyph); line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; min-height: 1.4em; }
-  #pv-out .missing { font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color: #c25e00;
-                     text-decoration: underline dotted #c25e00; text-underline-offset: 0.15em; }
-  .swatch { display: inline-block; width: 0.9em; height: 0.9em; vertical-align: -0.1em; border-bottom: 3px dotted #c25e00; }
-  #pv-dl-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
-  #pv-dl-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
-
-  /* 파일 고르기: 입력 칸을 숨기지 않고 버튼 안에 투명하게 둔다 (일부 휴대폰 앱에서 숨긴 칸은 열리지 않음) */
-  .file-btn { position: relative; overflow: hidden; display: inline-block; }
-  .file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 100px; }
-  .file-btn:focus-within { outline: 3px solid var(--mark); outline-offset: 2px; }
-
-  /* ---- 다시 쓰기, 고치기 ---- */
+  .pageview { width: 100%; max-width: 360px; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .sample-note { font-size: 14px; color: var(--warn); font-weight: 600; }
+  .views { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  figure { margin: 0; display: grid; gap: 6px; }
+  figure canvas { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+  figcaption { font-size: 14px; color: var(--muted); }
+  .glyphs { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; }
+  .glyph { display: grid; gap: 4px; justify-items: center; }
+  .glyph .tile { width: 100%; aspect-ratio: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; overflow: hidden; }
+  .glyph canvas, .glyph .tile img { width: 100%; height: 100%; }
+  .glyph .name { font-size: 18px; font-weight: 700; line-height: 1.1; }
+  .glyph .no { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .glyph.empty .tile { border-style: dashed; color: var(--faint); font-size: 13px; }
+  .glyph.empty .name { color: var(--muted); }
   .glyph button.tile { padding: 0; cursor: pointer; font: inherit; position: relative; }
   .glyph.out .tile { border: 2px solid var(--mark); }
-  .glyph.out .tile::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center;
-                             font-size: 44px; color: var(--mark); opacity: .75; }
+  .glyph.out .tile::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 44px; color: var(--mark); opacity: .75; }
   .glyph.out img { opacity: .35; }
-  .count-badge { font-size: 14px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); vertical-align: 2px; font-variant-numeric: tabular-nums; }
-  .rw-chip { font-size: 16px; }
-  .ed-main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; min-width: 0; }
-  .ed-wrap { width: min(100%, 480px); aspect-ratio: 1; overflow: auto; background: #fff; border: 1px solid var(--line);
-             border-radius: 8px; overscroll-behavior: contain; contain: size; min-width: 0; }
+
+  /* ===== 3 글자 다듬기 ===== */
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .stats .stat.bar { grid-column: 1 / -1; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 2px; box-shadow: var(--shadow); }
+  .stat b { font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .stat span { font-size: 13.5px; color: var(--muted); }
+  .stat.left b { color: var(--muted); }
+  .stat.choice b { color: var(--accent); }
+  .stat.bar { align-content: center; gap: 8px; }
+  #bar-label { font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
+  .chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
+  .cell { position: relative; aspect-ratio: 1; border-radius: 9px; border: 1px dashed var(--line-2); background: transparent;
+          color: var(--muted); display: grid; place-items: center; padding: 0; font: inherit; }
+  .cell .nm { font-size: 20px; opacity: .45; }
+  .cell.have { border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .cell.have:hover { border-color: var(--navy); }
+  .cell.have img { width: 100%; height: 100%; object-fit: contain; }
+  .cell.have .nm { position: absolute; left: 4px; top: 1px; font-size: 11px; opacity: 1; color: #7b8190; }
+  .cell.need { border: 2px solid var(--accent); }
+  .cell.current { box-shadow: 0 0 0 3px var(--navy); }
+  .cell .count { position: absolute; right: 4px; bottom: 2px; font-size: 11px; font-weight: 800; color: var(--accent); }
+
+  /* ===== 옆에서 나오는 후보 고르기 창 ===== */
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 100vw; z-index: 30; background: var(--surface);
+            border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(23,35,58,.14); padding: 24px; overflow-y: auto; display: grid; gap: 14px; align-content: start; }
+  .drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .drawer-head h2 { font-size: 22px; }
+  .cands { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .cand { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .cand.chosen { border: 2px solid var(--teal); background: var(--teal-soft); padding: 9px; }
+  .cand img { width: 100%; aspect-ratio: 1; background: #fff; border-radius: 8px; border: 1px solid var(--line); }
+  .cand .row { gap: 6px; }
+  .cand .btn.small { padding: 6px 10px; font-size: 13.5px; }
+
+  /* ===== 가운데 뜨는 고치기 창 ===== */
+  .modal { position: fixed; inset: 0; z-index: 50; background: rgba(15, 22, 34, .5); display: grid; place-items: center; padding: 24px; overflow-y: auto; }
+  .dialog { width: min(1000px, 100%); background: var(--surface); border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.3); padding: 24px; display: grid; gap: 14px; }
+  .dialog-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+  .ed-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; align-items: start; }
+  .ed-tools { display: grid; gap: 16px; align-content: start; }
+  .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tool-grid .chip { border-radius: 10px; }
+  .ed-main { display: grid; gap: 10px; min-width: 0; justify-items: start; }
+  .ed-wrap { width: min(100%, 560px); aspect-ratio: 1; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+             overscroll-behavior: contain; contain: size; min-width: 0; }
   #ed-canvas { width: 100%; height: 100%; touch-action: none; outline: none; display: block; cursor: crosshair; image-rendering: pixelated; }
   #ed-canvas[data-tool="hand"] { cursor: grab; }
   #ed-canvas[data-tool="move"] { cursor: move; }
-  .ed-nudge { gap: 6px; align-items: center; }
+  .ed-nudge, .ed-zoom { gap: 6px; }
+  #ed-zoom-val { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
   .ed-side { display: grid; gap: 6px; }
-  .ed-minis { display: flex; gap: 10px; align-items: flex-end; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .ed-minis { display: flex; gap: 12px; align-items: flex-end; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
   .ed-minis img { display: block; }
   #ed-mini-l { width: 64px; height: 64px; } #ed-mini-m { width: 32px; height: 32px; } #ed-mini-s { width: 18px; height: 18px; }
-  .ed-zoom { gap: 6px; align-items: center; } #ed-zoom-val { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; }
+  .ed-keys { font-size: 12.5px; }
   @media (pointer: coarse) { .ed-keys { display: none; } }
-  .ed-size { min-width: 140px; flex: 1; }
-  .ai-edit-field input { width: 6em; font: inherit; font-size: 20px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
-  #pv-out .ai { cursor: pointer; }
-  #rw-msg[data-kind="ok"], #blank-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
-  #rw-msg[data-kind="error"], #blank-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
+  .dialog-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
 
-  /* ---- AI 글자 ---- */
-  #pv-out .ai { text-decoration: underline dashed #2f6fd0; text-underline-offset: 0.15em; }
+  /* ===== 4 AI ===== */
+  .ai-hero { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
+  #ai-model-state { font-size: 15px; color: var(--ink); }
+  .ai-edit-field input { width: 5em; font-size: 22px; text-align: center; }
+  #ai-msg { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #ai-msg[data-kind="ok"] { color: var(--ok); }
+  #ai-msg[data-kind="error"] { color: var(--mark); }
+
+  /* ===== 5 글꼴 ===== */
+  .pv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  .sheet-out { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 22px; overflow-x: auto; min-height: 160px; }
+  #pv-out { color: var(--glyph); line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; min-height: 1.4em; }
+  #pv-out .missing { font-family: var(--font); color: #c25e00; text-decoration: underline dotted #c25e00; text-underline-offset: 0.15em; }
+  #pv-out .ai { cursor: pointer; text-decoration: underline dashed #2f6fd0; text-underline-offset: 0.15em; }
+  .swatch { display: inline-block; width: 0.9em; height: 0.9em; vertical-align: -0.1em; border-bottom: 3px dotted #c25e00; }
   .swatch.ai { border-bottom: 3px dashed #2f6fd0; }
-  .check { display: inline-flex; gap: 6px; align-items: center; font-size: 15px; }
-  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .settings { display: grid; gap: 20px; position: sticky; top: 24px; }
+  .settings .group { display: grid; gap: 10px; }
+  .save-font { display: grid; grid-template-columns: 1fr auto; gap: 16px 20px; align-items: end; }
+  #pv-dl-msg[data-kind="ok"], #backup-msg[data-kind="ok"], #save-note[data-kind="ok"], #rw-msg[data-kind="ok"], #blank-msg[data-kind="ok"] { color: var(--ok); font-weight: 700; }
+  #pv-dl-msg[data-kind="error"], #backup-msg[data-kind="error"], #rw-msg[data-kind="error"], #blank-msg[data-kind="error"] { color: var(--mark); font-weight: 700; }
+
+  /* ===== 좁은 창 ===== */
+  @media (max-width: 1100px) {
+    .home-grid, .two, .pv-layout { grid-template-columns: 1fr; }
+    .journey { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .settings { position: static; }
+    .app.drawer-open .content { padding-right: clamp(20px, 4vw, 48px); }
+  }
+  @media (max-width: 880px) { .ed-body { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; }
+    .side { position: sticky; top: 0; height: auto; z-index: 20; flex-direction: row; overflow-x: auto; padding: 8px; gap: 4px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .side nav { display: flex !important; gap: 4px; }
+    .brand, .side-label, .lock { display: none; }
+    .side-foot { margin: 0; display: flex; padding: 0; }
+    .nav-btn { width: auto; flex: none; padding: 8px 10px; }
+    .nav-btn[aria-selected="true"]::before { display: none; }
+    .nav-t small { display: none; }
+    .content { padding: 18px 16px 48px; }
+    h1 { font-size: 23px; }
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .stat.bar { grid-column: 1 / -1; }
+    .next { grid-template-columns: 1fr; }
+    .next .step-ic { display: none; }
+    .drawer { width: 100vw; }
+    .ai-hero, .save-font { grid-template-columns: 1fr; }
+  }
 </style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><path d="M6 14h12v7H6z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3l1.8 4.9L18 10l-5.2 2.1L11 17l-1.8-4.9L4 10l5.2-2.1z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+  <symbol id="i-font" viewBox="0 0 24 24"><path d="M4 19L9 5l5 14M6 14h6"/><path d="M16 11.5a2.5 2.5 0 0 1 5 0V19M21 15h-2.5a2 2 0 0 0 0 4c1.4 0 2.5-1 2.5-2.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+</svg>
 
-<main>
-  <header>
-    <h1>손글씨 글자 모음</h1>
-    <p class="lede">양식 사진에서 글자를 잘라 모으고, 몇 자가 모였는지 봅니다.</p>
-    <p class="lock">사진과 글자는 이 기기 브라우저 안에만 저장되고, 인터넷으로 보내지 않습니다</p>
-  </header>
-
-  <nav class="tabs" role="tablist" aria-label="화면 고르기">
-    <button type="button" role="tab" data-tab="status" id="tab-status" aria-selected="true">모인 글자</button>
-    <button type="button" role="tab" data-tab="add" id="tab-add" aria-selected="false">사진으로 글자 넣기</button>
-    <button type="button" role="tab" data-tab="preview" id="tab-preview" aria-selected="false">미리보기·글꼴 받기</button>
-    <button type="button" role="tab" data-tab="backup" id="tab-backup" aria-selected="false">백업</button>
-  </nav>
-
-  <p class="notice" id="store-error" hidden>이 브라우저에서는 글자를 저장할 수 없습니다. 사생활 보호(시크릿) 모드라면 일반 창에서 열어 주세요.</p>
-
-  <!-- ===== 모인 글자 현황 ===== -->
-  <div data-panel="status" class="stack">
-    <div class="notice" id="nudge" hidden>
-      <span>백업하지 않은 글자가 있습니다. 브라우저 기록을 지우면 사라질 수 있어요.</span>
-      <button class="btn small" id="go-backup" type="button">백업하러 가기</button>
+<div class="app" id="app">
+  <aside class="side" aria-label="만드는 순서">
+    <a class="brand" href="#" id="brand" aria-label="처음 화면으로"><img id="brand-logo" alt="자취 - 손글씨를 글꼴로"></a>
+    <nav role="tablist" aria-label="화면 고르기" class="stack" style="gap:4px">
+      <button type="button" role="tab" class="nav-btn" data-tab="home" id="tab-home" aria-selected="true">
+        <svg class="ic"><use href="#i-home"/></svg><span class="nav-t"><b>처음 화면</b><small>지금 어디까지 왔는지</small></span></button>
+      <p class="side-label">만드는 순서</p>
+      <button type="button" role="tab" class="nav-btn" data-tab="form" id="tab-form" aria-selected="false">
+        <span class="num">1</span><span class="nav-t"><b>양식 인쇄</b><small id="st-form">A4 4장</small></span></button>
+      <button type="button" role="tab" class="nav-btn" data-tab="add" id="tab-add" aria-selected="false">
+        <span class="num">2</span><span class="nav-t"><b>사진 넣기</b><small id="st-add">쓴 양식을 찍어서</small></span></button>
+      <button type="button" role="tab" class="nav-btn" data-tab="status" id="tab-status" aria-selected="false">
+        <span class="num">3</span><span class="nav-t"><b>글자 다듬기</b><small id="st-status">고르고 고치기</small></span></button>
+      <button type="button" role="tab" class="nav-btn" data-tab="ai" id="tab-ai" aria-selected="false">
+        <span class="num">4</span><span class="nav-t"><b>AI로 채우기</b><small id="st-ai">나머지 1만 1천 자</small></span></button>
+      <button type="button" role="tab" class="nav-btn" data-tab="preview" id="tab-preview" aria-selected="false">
+        <span class="num">5</span><span class="nav-t"><b>글꼴 만들기</b><small id="st-preview">미리 보고 저장</small></span></button>
+    </nav>
+    <div class="side-foot">
+      <button type="button" role="tab" class="nav-btn" data-tab="backup" id="tab-backup" aria-selected="false">
+        <svg class="ic"><use href="#i-shield"/></svg><span class="nav-t"><b>백업과 복원</b><small id="st-backup">모은 글자 지키기</small></span></button>
+      <p class="lock"><svg class="ic"><use href="#i-lock"/></svg><span>사진과 글씨는 이 컴퓨터 안에서만 처리하고, 인터넷으로 보내지 않습니다.</span></p>
     </div>
-    <section class="panel">
+  </aside>
+
+  <main class="content" id="content">
+    <p class="notice" id="store-error" hidden>이 창에서는 글자를 저장할 수 없습니다. 브라우저의 사생활 보호(시크릿) 모드라면 일반 창에서 열어 주세요.</p>
+
+    <!-- ===================== 처음 화면 ===================== -->
+    <div data-panel="home" class="page">
+      <div class="notice" id="nudge" hidden>
+        <span><b>백업하지 않은 글자가 있어요.</b> 백업 파일을 하나 만들어 두면 컴퓨터를 바꿔도 이어서 할 수 있습니다.</span>
+        <button class="btn small" id="go-backup" type="button">백업하러 가기</button>
+      </div>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">자취 · 손글씨를 글꼴로</p>
+          <h1 id="home-title">내 손글씨가 글꼴이 되어 가는 중이에요</h1>
+          <p class="lede">양식에 쓰고, 사진을 찍어 넣고, 글꼴 파일로 저장합니다. 주황색 카드만 따라가면 됩니다.</p>
+        </div>
+      </header>
+      <div class="home-grid">
+        <section class="card next" id="home-next">
+          <div class="step-ic"><svg class="ic lg"><use id="next-icon" href="#i-print"/></svg></div>
+          <div>
+            <p class="label" style="color:var(--accent)">다음에 할 일</p>
+            <h2 id="next-title">양식을 인쇄해 손글씨를 써 주세요</h2>
+            <p id="next-desc"></p>
+          </div>
+          <button class="btn accent big" id="next-go" type="button"><span id="next-btn">시작하기</span><svg class="ic"><use href="#i-arrow"/></svg></button>
+        </section>
+        <section class="card specimen">
+          <div class="row" style="justify-content:space-between">
+            <p class="label">지금 모인 글씨로 쓴 문장</p>
+            <button class="btn ghost small" id="home-spec-edit" type="button">문장 바꾸기</button>
+          </div>
+          <p class="spec-text" id="home-spec" aria-live="polite"></p>
+          <p class="hint" id="home-spec-note">회색 글자는 아직 모으지 않은 글자입니다.</p>
+        </section>
+        <section class="card progress-card">
+          <p class="label">꼭 써야 할 글자</p>
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg" id="home-ring" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"/></svg>
+            <div class="ring-num"><b id="home-pct">0%</b><span class="hint" id="home-got"></span></div>
+          </div>
+          <div class="mini-stats">
+            <div><b id="home-choice">0</b><span>고를 글자</span></div>
+            <div><b id="home-ai">0</b><span>AI 글자</span></div>
+            <div><b id="home-latin">0</b><span>영문(선택)</span></div>
+          </div>
+        </section>
+        <nav class="journey" id="journey" aria-label="다섯 단계"></nav>
+      </div>
+    </div>
+
+    <!-- ===================== 1 양식 인쇄 ===================== -->
+    <div data-panel="form" class="page" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">1단계</p>
+          <h1>양식을 인쇄해 손글씨를 써 주세요</h1>
+          <p class="lede">A4 4장입니다. 1~3장은 꼭 써야 하고, 4장(영문)은 쓰지 않아도 됩니다. 영문을 비우면 나눔손글씨 붓 영문이 대신 들어갑니다.</p>
+        </div>
+      </header>
+      <div class="two">
+        <section class="card stack">
+          <div class="sheet-thumb" id="form-thumb" aria-hidden="true"></div>
+          <div class="row">
+            <button class="btn big" id="form-print" type="button"><svg class="ic"><use href="#i-print"/></svg><span id="form-print-label">양식 인쇄하기</span></button>
+            <button class="btn quiet" id="blank-download" type="button">양식 파일로 저장</button>
+          </div>
+          <p id="blank-msg" role="status"></p>
+        </section>
+        <section class="card stack">
+          <h2>잘 쓰는 방법</h2>
+          <ul class="tips">
+            <li>검은 볼펜이나 사인펜으로, 평소 글씨체 그대로 써 주세요.</li>
+            <li>칸 왼쪽 위의 작은 회색 글자를 보고, 칸 가운데에 씁니다. 십자 점선이 가운데를 알려 줍니다.</li>
+            <li>칸 밖이나 네 모서리의 검은 네모에는 쓰지 마세요.</li>
+            <li>인쇄할 때 배율은 100%(실제 크기)로 해 주세요.</li>
+            <li>같은 양식을 2~3번 써서 모두 찍어 넣으면, 같은 글자 중 가장 마음에 드는 글씨를 고를 수 있습니다.</li>
+          </ul>
+          <h3 style="margin-top:8px">장별로 모인 글자</h3>
+          <ul class="pages" id="pages" aria-label="장별 모인 글자"></ul>
+        </section>
+      </div>
+      <section class="card stack">
+        <div class="row" style="justify-content:space-between">
+          <h2>다시 쓸 글자 <span id="rw-count" class="count-badge">0</span></h2>
+          <button class="btn ghost small" id="rw-missing" type="button">빠진 글자 모두 담기</button>
+        </div>
+        <p class="hint">마음에 안 드는 글자나 아직 없는 글자를 담으면, 그 칸만 쓰게 되어 있는 종이를 인쇄할 수 있습니다. 사진 결과에서 글자를 누르거나, 글자 다듬기에서 '다시 쓸 글자에 담기'를 누르면 담깁니다.</p>
+        <div class="chips" id="rw-list"></div>
+        <div class="row">
+          <button class="btn" id="rw-download" type="button"><svg class="ic"><use href="#i-print"/></svg>다시 쓸 종이 받기</button>
+          <button class="btn ghost small" id="rw-clear" type="button">목록 비우기</button>
+        </div>
+        <p id="rw-msg" role="status"></p>
+      </section>
+    </div>
+
+    <!-- ===================== 2 사진 넣기 ===================== -->
+    <div data-panel="add" class="page" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">2단계</p>
+          <h1>다 쓴 양식을 사진으로 넣어 주세요</h1>
+          <p class="lede">여러 장을 한꺼번에 넣어도 됩니다. 몇 번째 장인지는 종이 오른쪽 위 번호를 보고 알아서 읽습니다.</p>
+        </div>
+      </header>
+      <section class="drop controls" id="dropzone">
+        <svg class="ic lg"><use href="#i-upload"/></svg>
+        <h2>사진을 이 창으로 끌어다 놓으세요</h2>
+        <p class="hint">또는 아래 단추를 눌러 고르세요. 휴대폰으로 찍은 사진을 컴퓨터로 옮겨서 넣으면 됩니다.</p>
+        <div class="row" style="justify-content:center">
+          <label class="btn big file-btn"><svg class="ic"><use href="#i-camera"/></svg>사진 고르기 (여러 장 가능)
+            <input id="file" class="file-input" type="file" accept="image/*" multiple>
+          </label>
+          <button class="btn quiet" id="sample" type="button">예시 사진으로 해 보기</button>
+        </div>
+        <p id="status" role="status">사진을 넣으면 여기에 진행 상황이 나옵니다.</p>
+      </section>
+      <div class="two">
+        <details class="card flat">
+          <summary>사진 잘 찍는 방법</summary>
+          <ul class="tips" style="margin-top:12px">
+            <li>밝은 곳에서, 종이 바로 위에서 내려다보며 찍어 주세요.</li>
+            <li>네 모서리의 검은 네모가 모두 화면 안에 들어와야 합니다.</li>
+            <li>휴대폰이나 손의 그림자가 종이에 지지 않게 해 주세요.</li>
+            <li>종이 표면이 번쩍이지 않도록 플래시는 꺼 주세요.</li>
+            <li>종이보다 어두운 바닥에 평평하게 놓으면 더 잘 됩니다.</li>
+          </ul>
+        </details>
+        <details class="card flat">
+          <summary>글씨가 끊기거나 얼룩이 남을 때</summary>
+          <label class="field" for="thr" style="margin-top:12px">글씨를 남기는 정도 <span id="thr-val"></span>
+            <input id="thr" type="range" min="40" max="85" value="62">
+            <span class="hint">글씨가 끊겨 보이면 오른쪽으로, 회색 안내 글자나 얼룩이 남으면 왼쪽으로 옮겨 보세요. 모든 사진에 함께 적용됩니다.</span>
+          </label>
+        </details>
+      </div>
+      <div class="stack" id="photos"></div>
+      <section class="save-bar" id="save-box" hidden>
+        <p class="hint" id="save-note">잘린 글자를 확인하고, 마음에 안 드는 글자는 눌러서 빼세요.</p>
+        <button class="btn accent big" id="save-cuts" type="button" disabled><svg class="ic"><use href="#i-check"/></svg>모음에 넣기</button>
+      </section>
+    </div>
+
+    <!-- ===================== 3 글자 다듬기 ===================== -->
+    <div data-panel="status" class="page" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">3단계</p>
+          <h1>모인 글자를 고르고 다듬어요</h1>
+          <p class="lede">글자를 누르면 옆에 후보가 나옵니다. 마음에 드는 글씨를 고르거나, '고치기'로 한 칸씩 다듬을 수 있습니다.</p>
+        </div>
+      </header>
       <div class="stats">
-        <div class="stat"><b id="n-got">0</b><span>모인 글자</span></div>
+        <div class="stat"><b id="n-got">0</b><span>모인 필수 글자</span></div>
         <div class="stat left"><b id="n-left">0</b><span>남은 필수 글자</span></div>
         <div class="stat choice"><b id="n-choice">0</b><span>고를 글자</span></div>
+        <div class="stat bar"><div class="track" aria-hidden="true"><div id="bar"></div></div><p id="bar-label"></p></div>
       </div>
-      <div class="track" aria-hidden="true"><div id="bar"></div></div>
-      <p id="bar-label"></p>
-      <p class="hint" id="ai-line" hidden>AI가 만든 글자 <b id="ai-count">0</b>자도 있습니다. 직접 쓴 글자가 없는 자리에만 쓰입니다.
-        <button class="btn small quiet" id="ai-clear" type="button">AI 글자 모두 지우기</button></p>
-      <div class="stack" id="ai-edit" hidden>
-        <div class="row">
-          <label class="field ai-edit-field" for="ai-edit-char">AI 글자 고치기
-            <input id="ai-edit-char" type="text" maxlength="2" placeholder="예: 뷁" autocomplete="off">
-          </label>
-          <button class="btn small" id="ai-edit-go" type="button">고치기</button>
+      <div class="notice" id="choice-box" hidden>
+        <span><b>같은 글자를 여러 번 모은 것이 있어요.</b> 후보를 나란히 보고 마음에 드는 글씨를 고르면, 다음 글자로 넘어갑니다.</span>
+        <button class="btn accent small" id="go-choice" type="button">차례로 고르기</button>
+      </div>
+      <section class="card stack">
+        <div class="toolbar">
+          <div class="chips" role="group" aria-label="보기 고르기">
+            <button class="chip" type="button" data-filter="all" id="f-all" aria-pressed="true">전체</button>
+            <button class="chip" type="button" data-filter="got" id="f-got" aria-pressed="false">모인 글자</button>
+            <button class="chip" type="button" data-filter="left" id="f-left" aria-pressed="false">빠진 글자</button>
+            <button class="chip" type="button" data-filter="choice" id="f-choice" aria-pressed="false">고를 글자</button>
+          </div>
+          <button class="btn quiet small" id="center-all" type="button">모인 글자 모두 가운데로 옮기기</button>
         </div>
-        <p class="hint" style="margin:0">미리보기 탭에서 파란 밑줄 글자를 눌러도 바로 고칠 수 있습니다.</p>
-        <p class="hint" id="ai-edit-msg" role="status" style="margin:0"></p>
-        <div id="ai-fixed-row" hidden><span class="hint">고친 AI 글자 (눌러서 다시 고치기)</span><div class="chips" id="ai-fixed"></div></div>
-      </div>
-      <ul class="pages" id="pages" aria-label="장별 모인 글자"></ul>
-      <div class="row" style="margin-top:12px">
-        <button class="btn small quiet" id="center-all" type="button">모인 글자 모두 가운데로 옮기기</button>
-        <span class="hint" id="center-msg" role="status">예전에 모은 글자를 칸 가운데로 옮깁니다. 크기는 그대로이고, 손으로 고친 글자는 옮기지 않습니다.</span>
-      </div>
-      <div class="notice" id="choice-box" hidden style="margin-top:14px">
-        <span>같은 글자를 두 번 이상 모은 것이 있습니다. 후보를 나란히 보고 마음에 드는 글씨를 골라 주세요. 하나를 고르면 다음 글자로 넘어갑니다.</span>
-        <button class="btn small" id="go-choice" type="button">차례로 고르기</button>
-      </div>
-    </section>
+        <p class="hint" id="center-msg" role="status">흐린 칸은 아직 없는 글자, 주황 테두리는 고를 후보가 있는 글자입니다.</p>
+        <div class="chars" id="chars"></div>
+      </section>
+    </div>
 
-    <section class="panel stack" id="ai-panel">
-      <h2 style="margin:0">나머지 한글 AI로 만들기</h2>
-      <p class="hint" style="margin:0">직접 쓴 글씨를 본보기로, 쓰지 않은 한글(최대 약 1만 1천 자)을 <b>이 컴퓨터 안에서</b> 만듭니다. 손글씨는 밖으로 나가지 않습니다. 컴퓨터의 크롬이나 엣지에서 쓰세요.</p>
-      <div class="row">
-        <span id="ai-model-state">AI 모델 파일이 아직 없습니다.</span>
-      </div>
-      <div class="row">
-        <label class="btn small quiet file-btn">모델 파일 고르기 (handwriting-ai-model.bin, 처음 한 번만)
-          <input id="ai-model-file" class="file-input" type="file" accept=".bin">
-        </label>
-        <button class="btn small quiet" id="ai-model-clear" type="button" hidden>모델 파일 지우기</button>
-      </div>
-      <p class="hint" id="ai-plan" style="margin:0"></p>
-      <div class="row">
-        <button class="btn" id="ai-run" type="button" disabled>AI 글자 만들기 시작</button>
-        <button class="btn quiet" id="ai-stop" type="button" hidden>멈추기</button>
-      </div>
-      <div class="track" id="ai-track" hidden aria-hidden="true"><div id="ai-bar"></div></div>
-      <p id="ai-msg" role="status" style="margin:0"></p>
-    </section>
-
-    <section class="panel" id="detail" hidden>
-      <div class="row" style="justify-content:space-between">
-        <h2 id="detail-title" style="margin:0">후보</h2>
-        <button class="btn small quiet" id="detail-close" type="button">닫기</button>
-      </div>
-      <p class="hint" id="detail-hint" style="margin-block:6px 12px"></p>
-      <div class="cands" id="detail-list"></div>
-      <p class="hint" id="detail-left" style="margin-block:10px 0"></p>
-      <div class="row" style="margin-top:8px">
-        <button class="btn small" id="detail-next" type="button">다음 고를 글자 →</button>
-        <label class="check"><input type="checkbox" id="detail-auto" checked> 고르면 다음 글자로 넘어가기</label>
-        <button class="btn small quiet" id="detail-rewrite" type="button">다시 쓸 글자에 담기</button>
-      </div>
-    </section>
-
-    <section class="panel stack" id="editor" hidden>
-      <h2 id="ed-title" style="margin:0">고치기</h2>
-      <p class="hint">그림판처럼 한 칸(픽셀)씩 고칠 수 있습니다. 확대하면 칸이 보입니다. '글자 옮기기'는 글자 전체를 끌어서 옮기고, '화면 옮기기'는 확대한 화면을 둘러봅니다.</p>
-      <div class="row" role="group" aria-label="도구">
-        <button class="chip" id="ed-pencil" type="button" aria-pressed="true">연필 (칸 채우기)</button>
-        <button class="chip" id="ed-eraser" type="button" aria-pressed="false">지우개</button>
-        <button class="chip" id="ed-pen" type="button" aria-pressed="false">펜 (부드러운 선)</button>
-        <button class="chip" id="ed-move" type="button" aria-pressed="false">글자 옮기기</button>
-        <button class="chip" id="ed-hand" type="button" aria-pressed="false">화면 옮기기</button>
-      </div>
-      <div class="row ed-nudge" role="group" aria-label="글자를 한 칸씩 옮기기">
-        <span class="hint" style="margin:0">한 칸씩 옮기기</span>
-        <button class="btn small quiet" id="ed-left" type="button" aria-label="왼쪽으로 한 칸">←</button>
-        <button class="btn small quiet" id="ed-up" type="button" aria-label="위로 한 칸">↑</button>
-        <button class="btn small quiet" id="ed-down" type="button" aria-label="아래로 한 칸">↓</button>
-        <button class="btn small quiet" id="ed-right" type="button" aria-label="오른쪽으로 한 칸">→</button>
-        <button class="btn small quiet" id="ed-center" type="button">가운데로</button>
-      </div>
-      <p class="hint" id="ed-note" role="status" style="margin:0"></p>
-      <div class="row">
-        <label class="field ed-size" for="ed-size"><span>굵기: <span id="ed-size-val"></span></span>
-          <input id="ed-size" type="range" min="1" max="12" value="2">
-        </label>
-        <div class="row ed-zoom" role="group" aria-label="확대">
-          <button class="btn small quiet" id="ed-zoom-out" type="button" aria-label="축소">−</button>
-          <span id="ed-zoom-val">1배</span>
-          <button class="btn small quiet" id="ed-zoom-in" type="button" aria-label="확대">+</button>
+    <!-- ===================== 4 AI로 채우기 ===================== -->
+    <div data-panel="ai" class="page" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">4단계</p>
+          <h1>나머지 한글은 AI가 내 글씨체로 채워요</h1>
+          <p class="lede">직접 쓴 글씨에서 초성·중성·종성의 모양을 익혀, 쓰지 않은 한글(최대 약 1만 1천 자)을 이 컴퓨터 안에서 만듭니다. 손글씨는 밖으로 나가지 않습니다.</p>
         </div>
-        <label class="check"><input type="checkbox" id="ed-onion"> 처음 모양 겹쳐 보기</label>
+      </header>
+      <section class="card stack" id="ai-panel">
+        <div class="ai-hero">
+          <div class="stack" style="gap:6px">
+            <p id="ai-model-state" class="label">AI 모델을 확인하는 중입니다…</p>
+            <p class="hint" id="ai-plan"></p>
+          </div>
+          <div class="row">
+            <button class="btn accent big" id="ai-run" type="button" disabled><svg class="ic"><use href="#i-spark"/></svg>AI 글자 만들기 시작</button>
+            <button class="btn quiet" id="ai-stop" type="button" hidden>멈추기</button>
+          </div>
+        </div>
+        <div class="track" id="ai-track" hidden aria-hidden="true"><div id="ai-bar"></div></div>
+        <p id="ai-msg" role="status"></p>
+        <details id="ai-model-box">
+          <summary>AI 모델 파일</summary>
+          <div class="row" style="margin-top:10px">
+            <label class="btn quiet small file-btn">모델 파일 고르기 (handwriting-ai-model.bin)
+              <input id="ai-model-file" class="file-input" type="file" accept=".bin">
+            </label>
+            <button class="btn ghost small" id="ai-model-clear" type="button" hidden>모델 파일 지우기</button>
+          </div>
+        </details>
+      </section>
+      <section class="card stack" id="ai-line" hidden>
+        <div class="row" style="justify-content:space-between">
+          <h2>AI가 만든 글자 <span class="count-badge"><span id="ai-count">0</span>자</span></h2>
+          <button class="btn ghost small" id="ai-clear" type="button">AI 글자 모두 지우기</button>
+        </div>
+        <p class="hint">직접 쓴 글자가 없는 자리에만 쓰입니다. 어색한 글자는 고칠 수 있습니다. '글꼴 만들기'의 미리보기에서 파란 밑줄 글자를 눌러도 됩니다.</p>
+        <div class="stack" id="ai-edit" hidden>
+          <div class="row" style="align-items:flex-end">
+            <label class="field ai-edit-field" for="ai-edit-char">고칠 글자
+              <input id="ai-edit-char" type="text" maxlength="2" placeholder="뷁" autocomplete="off">
+            </label>
+            <button class="btn" id="ai-edit-go" type="button"><svg class="ic"><use href="#i-pen"/></svg>고치기</button>
+          </div>
+          <p class="hint" id="ai-edit-msg" role="status"></p>
+          <div id="ai-fixed-row" hidden><p class="label" style="margin-bottom:6px">고친 AI 글자 (눌러서 다시 고치기)</p><div class="chips" id="ai-fixed"></div></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================== 5 글꼴 만들기 ===================== -->
+    <div data-panel="preview" class="page" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">5단계</p>
+          <h1>미리 보고, 글꼴 파일로 저장해요</h1>
+          <p class="lede">문장을 쳐 보면 지금 모인 글씨로 바로 보여 줍니다. 오른쪽에서 굵기와 크기를 다듬을 수 있습니다.</p>
+        </div>
+      </header>
+      <div class="pv-layout">
+        <div class="stack" style="gap:20px">
+          <section class="card stack">
+            <label class="field" for="pv-text">써 볼 문장
+              <textarea id="pv-text" rows="2">오늘 날씨가 참 좋다 2026</textarea>
+            </label>
+            <div class="sheet-out"><p id="pv-out" aria-live="polite"></p></div>
+            <div class="row" style="justify-content:space-between">
+              <p class="hint"><span class="swatch" aria-hidden="true"></span> 주황 밑줄: 아직 없는 글자<span id="pv-ai-legend" hidden> · <span class="swatch ai" aria-hidden="true"></span> 파란 밑줄: AI 글자 (누르면 고치기)</span></p>
+              <button class="btn ghost small" id="pv-hard" type="button">복잡한 글자 점검</button>
+            </div>
+            <p id="pv-missing" class="hint"></p>
+            <p id="pv-status" class="hint" role="status"></p>
+          </section>
+          <section class="card save-font">
+            <div class="stack">
+              <h2>글꼴 파일로 저장</h2>
+              <label class="field" for="pv-name">글꼴 이름
+                <input id="pv-name" type="text" maxlength="30" value="우리 손글씨">
+              </label>
+            </div>
+            <button class="btn accent big" id="pv-download" type="button"><svg class="ic"><use href="#i-font"/></svg>글꼴 파일(.ttf) 저장</button>
+            <p id="pv-dl-msg" role="status" style="grid-column:1/-1"></p>
+            <details style="grid-column:1/-1">
+              <summary>저장한 글꼴 설치하는 방법</summary>
+              <ul class="tips" style="margin-top:10px">
+                <li>윈도우: 저장한 .ttf 파일을 두 번 누르고 위쪽의 "설치"를 누릅니다.</li>
+                <li>맥: 저장한 .ttf 파일을 두 번 누르면 "서체 관리자"가 열리고, "서체 설치"를 누릅니다.</li>
+                <li>설치한 뒤 한글·워드 같은 프로그램의 글꼴 목록에서 위에 적은 글꼴 이름을 고르면 됩니다.</li>
+              </ul>
+            </details>
+          </section>
+        </div>
+        <aside class="card settings" aria-label="글꼴 다듬기">
+          <div class="group">
+            <p class="label">보기</p>
+            <label class="field" for="pv-size">글자 크기 <span id="pv-size-val"></span>
+              <input id="pv-size" type="range" min="24" max="120" value="56">
+            </label>
+          </div>
+          <div class="group">
+            <p class="label">획 굵기</p>
+            <label class="check" for="pv-even"><input id="pv-even" type="checkbox" checked> 고르게 맞추기</label>
+            <label class="field" for="pv-weight">굵기 <span id="pv-weight-val"></span>
+              <input id="pv-weight" type="range" min="60" max="160" step="5" value="100">
+              <span class="hint">100%는 직접 쓴 글자들의 보통 굵기입니다.</span>
+            </label>
+          </div>
+          <div class="group">
+            <p class="label">크기와 폭</p>
+            <label class="field" for="pv-size-even">크기 고르게 <span id="pv-size-even-val"></span>
+              <input id="pv-size-even" type="range" min="0" max="100" step="10" value="50">
+              <span class="hint">0%는 쓴 크기 그대로, 100%는 비슷한 모양 글자끼리 같은 크기로.</span>
+            </label>
+            <label class="check" for="pv-prop"><input id="pv-prop" type="checkbox" checked> 비례 폭 (좁은 글자는 좁게)</label>
+          </div>
+          <div class="group">
+            <p class="label">다듬기</p>
+            <label class="field" for="pv-smooth">부드럽게 <span id="pv-smooth-val"></span>
+              <input id="pv-smooth" type="range" min="0" max="100" step="10" value="20">
+              <span class="hint">획 가장자리의 들쭉날쭉한 부분을 매끄럽게 합니다.</span>
+            </label>
+          </div>
+          <div class="group" id="pv-ai-box" hidden>
+            <p class="label">AI 글자</p>
+            <label class="check" for="pv-use-ai"><input id="pv-use-ai" type="checkbox" checked> 미리보기와 글꼴에 쓰기</label>
+            <label class="check" for="pv-mark-ai"><input id="pv-mark-ai" type="checkbox" checked> 파란 밑줄로 표시</label>
+          </div>
+        </aside>
       </div>
+    </div>
+
+    <!-- ===================== 백업 ===================== -->
+    <div data-panel="backup" class="page" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">백업과 복원</p>
+          <h1>모은 글자를 파일 하나로 지켜요</h1>
+          <p class="lede">백업 파일(.json)만 있으면 다른 컴퓨터에서도 이어서 할 수 있습니다. 가끔 한 번씩 저장해 두세요.</p>
+        </div>
+      </header>
+      <div class="two">
+        <section class="card stack">
+          <h2>백업 파일 만들기</h2>
+          <p class="hint" id="backup-state"></p>
+          <div class="row"><button class="btn big" id="backup-save" type="button"><svg class="ic"><use href="#i-shield"/></svg>백업 파일 저장하기</button></div>
+        </section>
+        <section class="card stack">
+          <h2>백업 파일 불러오기</h2>
+          <p class="hint">저장해 둔 백업 파일을 고르면 글자를 합쳐 넣습니다. 이미 있는 글자는 그대로 두고, 없던 글자만 더합니다. AI 글자 파일도 여기서 불러옵니다.</p>
+          <div class="row">
+            <label class="btn quiet big file-btn">백업 파일 고르기
+              <input id="backup-file" class="file-input" type="file" accept=".json,application/json">
+            </label>
+          </div>
+        </section>
+      </div>
+      <p id="backup-msg" role="status"></p>
+    </div>
+  </main>
+</div>
+
+<!-- ===================== 후보 고르기 (옆에서 나오는 창) ===================== -->
+<aside class="drawer" id="detail" hidden aria-labelledby="detail-title">
+  <div class="drawer-head">
+    <h2 id="detail-title">후보</h2>
+    <button class="btn ghost small" id="detail-close" type="button" aria-label="닫기"><svg class="ic"><use href="#i-close"/></svg></button>
+  </div>
+  <p class="hint" id="detail-hint"></p>
+  <div class="cands" id="detail-list"></div>
+  <p class="hint" id="detail-left"></p>
+  <label class="check"><input type="checkbox" id="detail-auto" checked> 고르면 다음 글자로 넘어가기</label>
+  <div class="row">
+    <button class="btn accent" id="detail-next" type="button">다음 고를 글자<svg class="ic"><use href="#i-arrow"/></svg></button>
+    <button class="btn quiet small" id="detail-rewrite" type="button">다시 쓸 글자에 담기</button>
+  </div>
+</aside>
+
+<!-- ===================== 고치기 (가운데 뜨는 창) ===================== -->
+<div class="modal" id="editor" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ed-title">
+    <div class="dialog-head">
+      <h2 id="ed-title">고치기</h2>
+      <button class="btn ghost small" id="ed-cancel" type="button" aria-label="닫기"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="ed-body">
       <div class="ed-main">
         <div class="ed-wrap" id="ed-wrap"><canvas id="ed-canvas" width="320" height="320" tabindex="0" aria-label="글자 그림"></canvas></div>
-        <div class="ed-side" aria-label="실제 크기로 보기">
-          <p class="hint" style="margin:0">실제 크기</p>
-          <div class="ed-minis"><img id="ed-mini-l" alt=""><img id="ed-mini-m" alt=""><img id="ed-mini-s" alt=""></div>
+        <div class="row ed-zoom" role="group" aria-label="확대">
+          <button class="btn quiet small" id="ed-zoom-out" type="button" aria-label="축소">−</button>
+          <span id="ed-zoom-val">1배</span>
+          <button class="btn quiet small" id="ed-zoom-in" type="button" aria-label="확대">+</button>
+          <label class="check" style="margin-left:10px"><input type="checkbox" id="ed-onion"> 처음 모양 겹쳐 보기</label>
         </div>
       </div>
-      <p class="hint ed-keys">키보드: Ctrl+Z 되돌리기, Ctrl+Y 다시 하기, + / − 확대, 화살표 한 칸씩 옮기기, B 연필, E 지우개, P 펜, M 글자 옮기기, H 화면 옮기기</p>
-      <div class="row">
-        <button class="btn small quiet" id="ed-undo" type="button">되돌리기</button>
-        <button class="btn small quiet" id="ed-redo" type="button">다시 하기</button>
-        <button class="btn small quiet" id="ed-reset" type="button" hidden>처음 자른 모양으로</button>
-        <button class="btn small" id="ed-save" type="button">저장</button>
-        <button class="btn small quiet" id="ed-cancel" type="button">닫기</button>
-      </div>
-    </section>
-
-    <section class="panel stack">
-      <h2 style="margin:0">다시 쓸 글자 <span id="rw-count" class="count-badge">0</span></h2>
-      <p class="hint">마음에 안 드는 글자나 아직 없는 글자를 담아 두면, 그 칸만 쓰게 되어 있는 종이를 받을 수 있습니다. 담는 방법: 사진 결과에서 글자 누르기, 또는 모인 글자를 누르고 '다시 쓸 글자에 담기'.</p>
-      <div class="chips" id="rw-list"></div>
-      <div class="row">
-        <button class="btn" id="rw-download" type="button">다시 쓸 종이 받기 (.html)</button>
-        <button class="btn small quiet" id="rw-missing" type="button">빠진 글자 모두 담기</button>
-        <button class="btn small quiet" id="rw-clear" type="button">목록 비우기</button>
-      </div>
-      <p id="rw-msg" role="status"></p>
-    </section>
-
-    <section class="panel">
-      <h2>전체 글자</h2>
-      <div class="chips" role="group" aria-label="보기 고르기">
-        <button class="chip" type="button" data-filter="all" id="f-all" aria-pressed="true">전체</button>
-        <button class="chip" type="button" data-filter="got" id="f-got" aria-pressed="false">모인 글자</button>
-        <button class="chip" type="button" data-filter="left" id="f-left" aria-pressed="false">빠진 글자</button>
-        <button class="chip" type="button" data-filter="choice" id="f-choice" aria-pressed="false">고를 글자</button>
-      </div>
-      <p class="hint" style="margin-bottom:10px">모인 글자를 누르면 후보를 보고 고르거나 지울 수 있습니다. 흐린 글자는 아직 없는 글자입니다.</p>
-      <div class="chars" id="chars"></div>
-    </section>
-  </div>
-
-  <!-- ===== 사진으로 글자 넣기 (2단계) ===== -->
-  <div data-panel="add" class="stack" hidden>
-    <section class="panel">
-      <h2>사진 찍는 방법</h2>
-      <ul class="tips">
-        <li>밝은 곳에서, 종이 바로 위에서 내려다보며 찍어 주세요.</li>
-        <li>네 모서리의 검은 네모가 모두 화면 안에 들어와야 합니다.</li>
-        <li>휴대폰이나 손의 그림자가 종이에 지지 않게 해 주세요.</li>
-        <li>종이 표면이 번쩍이지 않도록 플래시는 꺼 주세요.</li>
-        <li>종이는 평평하게 펴서 바닥에 놓아 주세요. 종이보다 어두운 바닥이 더 잘 됩니다.</li>
-      </ul>
-    </section>
-
-    <section class="panel controls">
-      <p>양식을 한 장씩 찍은 사진을 <b>여러 장 한꺼번에</b> 고르세요. 몇 번째 장인지는 종이 오른쪽 위 번호를 보고 알아서 읽습니다.<br>같은 양식을 2~3번 써서 모두 올리면, 같은 글자가 후보로 쌓여 '모인 글자' 탭에서 가장 마음에 드는 글씨를 고를 수 있습니다.</p>
-      <div class="row">
-        <label class="btn file-btn">양식 사진 고르기 (여러 장 가능)
-          <input id="file" class="file-input" type="file" accept="image/*" multiple>
+      <div class="ed-tools">
+        <div class="stack" style="gap:6px">
+          <p class="label">도구</p>
+          <div class="tool-grid" role="group" aria-label="도구">
+            <button class="chip" id="ed-pencil" type="button" aria-pressed="true">연필 (칸 채우기)</button>
+            <button class="chip" id="ed-eraser" type="button" aria-pressed="false">지우개</button>
+            <button class="chip" id="ed-pen" type="button" aria-pressed="false">펜 (부드러운 선)</button>
+            <button class="chip" id="ed-move" type="button" aria-pressed="false">글자 옮기기</button>
+            <button class="chip" id="ed-hand" type="button" aria-pressed="false">화면 옮기기</button>
+          </div>
+          <p class="hint" id="ed-note" role="status"></p>
+        </div>
+        <label class="field" for="ed-size"><span>굵기: <span id="ed-size-val"></span></span>
+          <input id="ed-size" type="range" min="1" max="12" value="2">
         </label>
-        <button class="btn quiet" id="sample" type="button">예시 사진으로 해 보기</button>
+        <div class="stack" style="gap:6px">
+          <p class="label">한 칸씩 옮기기</p>
+          <div class="row ed-nudge" role="group" aria-label="글자를 한 칸씩 옮기기">
+            <button class="btn quiet small" id="ed-left" type="button" aria-label="왼쪽으로 한 칸">←</button>
+            <button class="btn quiet small" id="ed-up" type="button" aria-label="위로 한 칸">↑</button>
+            <button class="btn quiet small" id="ed-down" type="button" aria-label="아래로 한 칸">↓</button>
+            <button class="btn quiet small" id="ed-right" type="button" aria-label="오른쪽으로 한 칸">→</button>
+            <button class="btn quiet small" id="ed-center" type="button">가운데로</button>
+          </div>
+        </div>
+        <div class="ed-side" aria-label="실제 크기로 보기">
+          <p class="label">실제 크기</p>
+          <div class="ed-minis"><img id="ed-mini-l" alt=""><img id="ed-mini-m" alt=""><img id="ed-mini-s" alt=""></div>
+        </div>
+        <p class="hint ed-keys">키보드: Ctrl+Z 되돌리기 · Ctrl+Y 다시 하기 · + − 확대 · 화살표 옮기기 · B 연필 · E 지우개 · P 펜 · M 글자 옮기기 · H 화면 옮기기</p>
       </div>
-      <label class="field" for="thr">글씨를 남기는 정도: <span id="thr-val"></span>
-        <input id="thr" type="range" min="40" max="85" value="62">
-        <span class="hint">글씨가 끊겨 보이면 오른쪽으로, 회색 안내 글자나 얼룩이 남으면 왼쪽으로 옮겨 보세요. 모든 사진에 함께 적용됩니다.</span>
-      </label>
-      <p id="status" role="status">사진을 고르면 여기에 진행 상황이 나옵니다.</p>
-      <p class="hint">Claude 앱 안에서 사진 고르기 창이 열리지 않으면, 이 링크를 사파리나 크롬 같은 브라우저에서 열어 주세요.</p>
-      <div class="row"><button class="btn small quiet" id="blank-download" type="button">빈 양식 받기 (.html, 인쇄용)</button></div>
-      <p id="blank-msg" role="status"></p>
-    </section>
-
-    <div class="stack" id="photos"></div>
-
-    <section class="panel stack" id="save-box" hidden>
-      <button class="btn" id="save-cuts" type="button" disabled>모음에 넣기</button>
-      <p class="hint" id="save-note"></p>
-    </section>
-  </div>
-
-  <!-- ===== 미리보기와 글꼴 받기 (4단계) ===== -->
-  <div data-panel="preview" class="stack" hidden>
-    <section class="panel stack">
-      <label class="field" for="pv-text">문장을 쳐 보세요
-        <textarea id="pv-text" rows="2">오늘 날씨가 참 좋다 2026</textarea>
-      </label>
-      <div class="row"><button class="btn small quiet" id="pv-hard" type="button">복잡한 글자 점검 (뺄 를 꽐 …)</button></div>
-      <label class="field" for="pv-size">글자 크기: <span id="pv-size-val"></span>
-        <input id="pv-size" type="range" min="24" max="120" value="56">
-      </label>
+    </div>
+    <div class="dialog-foot">
       <div class="row">
-        <label class="check" for="pv-even"><input id="pv-even" type="checkbox" checked> 획 굵기 고르게 맞추기</label>
+        <button class="btn quiet small" id="ed-undo" type="button">되돌리기</button>
+        <button class="btn quiet small" id="ed-redo" type="button">다시 하기</button>
+        <button class="btn ghost small" id="ed-reset" type="button" hidden>처음 자른 모양으로</button>
       </div>
-      <label class="field" for="pv-weight">굵기: <span id="pv-weight-val"></span>
-        <input id="pv-weight" type="range" min="60" max="160" step="5" value="100">
-        <span class="hint">100%는 직접 쓴 글자들의 보통 굵기입니다. 모든 글자를 같은 굵기로 맞춥니다. 받는 글꼴 파일에도 그대로 들어갑니다.</span>
-      </label>
-      <div class="row">
-        <label class="check" for="pv-prop"><input id="pv-prop" type="checkbox" checked> 비례 폭 (글자마다 폭이 달라 좁은 글자 옆 간격이 줄어듭니다)</label>
-      </div>
-      <label class="field" for="pv-size-even">크기 고르게: <span id="pv-size-even-val"></span>
-        <input id="pv-size-even" type="range" min="0" max="100" step="10" value="50">
-        <span class="hint">0%는 쓴 크기 그대로, 100%는 같은 모양 묶음(예: 받침 있는 글자끼리)을 모두 같은 크기로 맞춥니다. 글자 모양과 기울기는 그대로 둡니다. 글자는 무게중심을 한 줄에 맞춰 놓습니다.</span>
-      </label>
-      <label class="field" for="pv-smooth">부드럽게 다듬기: <span id="pv-smooth-val"></span>
-        <input id="pv-smooth" type="range" min="0" max="100" step="10" value="20">
-        <span class="hint">획 가장자리의 들쭉날쭉한 부분과 작은 돌기를 없애고, 윤곽을 매끄러운 곡선으로 만듭니다. 0이면 다듬지 않습니다.</span>
-      </label>
-      <div class="sheet-out"><p id="pv-out" aria-live="polite"></p></div>
-      <p class="hint"><span class="swatch" aria-hidden="true"></span> 주황색 밑줄 글자는 아직 모으지 않은 글자라서 기본 글꼴로 보입니다.</p>
-      <p class="hint" id="pv-ai-legend" hidden><span class="swatch ai" aria-hidden="true"></span> 파란 밑줄 글자는 AI가 만든 글자입니다. 누르면 고칠 수 있습니다.</p>
-      <div class="row" id="pv-ai-box" hidden>
-        <label class="check" for="pv-use-ai"><input id="pv-use-ai" type="checkbox" checked> AI가 만든 글자도 쓰기 (미리보기와 글꼴 파일)</label>
-        <label class="check" for="pv-mark-ai"><input id="pv-mark-ai" type="checkbox" checked> AI 글자에 파란 밑줄</label>
-      </div>
-      <p id="pv-missing" class="hint"></p>
-      <p id="pv-status" class="hint" role="status"></p>
-    </section>
-    <section class="panel stack">
-      <h2>글꼴 파일로 받기</h2>
-      <p>모은 글씨를 컴퓨터에 설치할 수 있는 글꼴 파일(.ttf)로 만듭니다. 위 미리보기와 똑같은 모양입니다. 아직 모으지 않은 글자는 들어가지 않고, 그 글자는 다른 글꼴로 보입니다.</p>
-      <label class="field" for="pv-name">글꼴 이름
-        <input id="pv-name" type="text" maxlength="30" value="우리 손글씨">
-      </label>
-      <div class="row"><button class="btn" id="pv-download" type="button">글꼴 파일(.ttf) 받기</button></div>
-      <p id="pv-dl-msg" role="status"></p>
-      <details>
-        <summary>받은 글꼴 설치하는 방법</summary>
-        <ul class="tips" style="margin-top:8px">
-          <li>윈도우: 받은 .ttf 파일을 두 번 누르고 위쪽의 "설치"를 누릅니다.</li>
-          <li>맥: 받은 .ttf 파일을 두 번 누르면 "서체 관리자"가 열리고, "서체 설치"를 누릅니다.</li>
-          <li>설치한 뒤 한글·워드 같은 프로그램의 글꼴 목록에서 위에 적은 글꼴 이름을 고르면 됩니다.</li>
-          <li>휴대폰은 기본 설정으로 글꼴을 설치하기 어렵습니다. 컴퓨터에서 쓰는 것을 권합니다.</li>
-        </ul>
-      </details>
-    </section>
+      <button class="btn accent" id="ed-save" type="button"><svg class="ic"><use href="#i-check"/></svg>저장</button>
+    </div>
   </div>
+</div>
 
-  <!-- ===== 백업 ===== -->
-  <div data-panel="backup" class="stack" hidden>
-    <section class="panel stack">
-      <h2>백업 파일 만들기</h2>
-      <p>모은 글자 전체를 파일 하나(.json)로 저장합니다. 브라우저 기록을 지우거나 휴대폰을 바꿔도, 이 파일만 있으면 다시 불러올 수 있습니다.</p>
-      <p class="hint" id="backup-state"></p>
-      <div class="row"><button class="btn" id="backup-save" type="button">백업 파일 저장하기</button></div>
-    </section>
-    <section class="panel stack">
-      <h2>백업 파일 불러오기</h2>
-      <p>저장해 둔 백업 파일을 고르면 글자를 합쳐 넣습니다. 이미 있는 글자는 그대로 두고, 없던 글자만 더합니다.</p>
-      <div class="row">
-        <label class="btn quiet file-btn">백업 파일 고르기
-          <input id="backup-file" class="file-input" type="file" accept=".json,application/json">
-        </label>
-      </div>
-    </section>
-    <p id="backup-msg" role="status"></p>
-  </div>
-</main>
+<div class="drop-veil" aria-hidden="true">여기에 놓으면 사진을 넣습니다</div>
 
 <script>
 /*CUT_JS*/
@@ -489,3 +820,5 @@
 <script>
 /*APP_JS*/
 </script>
+</body>
+</html>

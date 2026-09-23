@@ -24,7 +24,6 @@ page.on("request", (r) => { if (!r.url().startsWith("file:") && !r.url().startsW
 await page.goto("file://" + path.join(root, "cutter", "index.html"));
 await page.waitForFunction(() => document.body.dataset.ready === "1");
 await page.click("#tab-add");
-await page.waitForFunction(() => document.body.dataset.done && document.body.dataset.done !== "");
 
 let failed = 0;
 const cards = () => page.$$eval("article.photo", (cs) => cs.map((c) => ({ state: c.dataset.state, auto: +c.dataset.auto || null, empty: c.dataset.empty, cuts: c.dataset.cuts })));

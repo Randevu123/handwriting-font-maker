@@ -172,8 +172,8 @@ const aiSaved = await page.evaluate(() => { const g = col.ai.get("뷁"); return 
 check(aiSaved.orig && aiSaved.ai && aiSaved.n === 2 && !aiSaved.own, "고친 AI 글자는 AI 글자로 남고(직접 쓴 글자로 바뀌지 않음), 처음 모양도 보관됨");
 await page.waitForFunction(() => document.body.dataset.pvReady === String(colVersion), null, { timeout: 60000 });
 check(true, "고친 뒤 미리보기 글꼴이 다시 만들어짐");
-// 모인 글자 탭: 고친 AI 글자 목록, 글자를 적어 찾기
-await page.click("#tab-status");
+// AI로 채우기 화면: 고친 AI 글자 목록, 글자를 적어 찾기
+await page.click("#tab-ai");
 check(await page.$eval("#ai-fixed", (e) => e.textContent) === "뷁", "'고친 AI 글자' 목록에 뷁");
 await page.fill("#ai-edit-char", "없");
 await page.click("#ai-edit-go");

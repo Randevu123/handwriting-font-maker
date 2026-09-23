@@ -12,3 +12,10 @@ photos/
 !cutter/sample.jpg
 # 테스트 사진은 tests/make_photos.mjs로 다시 만들 수 있으니 올리지 않는다
 tests/photos/
+
+# 프로그램 아이콘은 로고로 만든 그림이라 올린다
+!desktop/build/icon.png
+# 데스크톱 프로그램 빌드 결과와 설치 파일
+desktop/node_modules/
+desktop/dist/
+desktop/app/
