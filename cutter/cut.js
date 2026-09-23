@@ -8,7 +8,8 @@ const MAX_SRC = 3000;               // 큰 사진은 긴 변을 이만큼으로 
 const DET = 1000;                   // 모서리 찾기용 작은 사진 크기
 const PER_PAGE = L.cols * L.rows;
 const PAGES = Math.ceil(L.chars.length / PER_PAGE);
-const INSET = 1.6;                  // 칸 테두리선을 피하려고 안쪽으로 들이는 거리(mm)
+const INSET = 0.7;                  // 칸 테두리선을 피하려고 안쪽으로 들이는 거리(mm)
+const GLYPH = 160;                  // 잘라 낸 글자 그림 한 변(픽셀). 칸이 작아도 사진 원본에서 이 크기로 뜬다
 
 
 // ---------- 사진 읽기 ----------
@@ -216,11 +217,21 @@ function cellBox(i) {
   return { x, y, s: Math.round((L.cell - 2 * INSET) * PX) };
 }
 
-function cutCell(page, box, thr) {
-  const { x: bx, y: by, s } = box, n = s * s, v = new Uint8Array(n), hist = new Uint32Array(256);
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-    const val = page[(by + y) * PW + bx + x]; v[y * s + x] = val; hist[val]++;
+// 칸 하나를 사진 원본에서 GLYPH×GLYPH 크기로 떠 온다 (map: 종이 mm → 사진 픽셀)
+function sampleCell(src, map, i) {
+  const r = Math.floor(i / L.cols), c = i % L.cols, s = GLYPH, inner = L.cell - 2 * INSET;
+  const x0 = L.grid_x + c * L.cell + INSET, y0 = L.grid_y + r * L.cell + INSET, v = new Uint8Array(s * s);
+  for (let y = 0; y < s; y++) {
+    const ym = y0 + ((y + 0.5) / s) * inner;
+    for (let x = 0; x < s; x++) { const [u, w] = map(x0 + ((x + 0.5) / s) * inner, ym); v[y * s + x] = sample(src, u, w); }
   }
+  return v;
+}
+
+// 떠 온 칸에서 종이 바탕과 회색 안내 글자를 지우고 글씨만 남긴다
+function cutRaw(v, thr) {
+  const s = GLYPH, n = s * s, hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) hist[v[i]]++;
   let acc = 0, paper = 255;
   for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc >= n * 0.9) { paper = Math.max(t, 60); break; } }
   const hi = paper * thr, lo = paper * (thr - 0.25), a = new Float32Array(n);
@@ -346,6 +357,7 @@ function hasBottomRule(page) {
   return paper - line > 12;
 }
 function readPageNo(page) {
+  if (PAGES === 1) return { page: 1, sure: true }; // 한 장짜리 양식은 읽을 필요가 없다
   const X0 = Math.round(150 * PX), X1 = Math.round(190 * PX), Y0 = Math.round(14 * PX), Y1 = Math.round(28 * PX);
   const w = X1 - X0, h = Y1 - Y0, hist = new Uint32Array(256);
   for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) hist[page[y * PW + x]]++;
@@ -377,6 +389,7 @@ function readPageNo(page) {
   if (partialLast && !hasBottomRule(page)) return { page: PAGES, sure: true };
   // 마지막 장이 아니라면, 마지막 장 번호로 읽힌 것은 두 번째 후보로 바꾼다
   const cands = first.ranked.filter(([d]) => d <= PAGES && !(partialLast && d === PAGES));
+  if (!cands.length) return null;
   const pick = cands[0][0], margin = cands[0][1] - (cands[1] ? cands[1][1] : 0);
   // 뒤 숫자(전체 장 수)가 맞게 읽혀야 앞 숫자도 믿는다
   const sure = last.d === PAGES && pick === first.d && margin > 0.02;

@@ -260,10 +260,14 @@ function openDetail(ch) {
       if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "정말 지울까요? 한 번 더 누르기"; return; }
       await removeGlyph(ch, g.id); renderAll(); openDetail(ch);
     });
-    const row = document.createElement("div"); row.className = "row"; row.append(use, del);
+    const fix = document.createElement("button"); fix.type = "button"; fix.className = "btn small quiet";
+    fix.textContent = "고치기";
+    fix.addEventListener("click", () => openEditor(ch, g));
+    const row = document.createElement("div"); row.className = "row"; row.append(use, fix, del);
     card.append(img, meta, row);
     box.append(card);
   });
+  $("detail-rewrite").textContent = rewriteList().includes(ch) ? "다시 쓸 글자에서 빼기" : "다시 쓸 글자에 담기";
   $("detail").hidden = false;
   $("detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
@@ -301,14 +305,16 @@ function drawPage(it, cv, count) {
 // 사진 한 장의 칸을 자른다 (장 번호나 '글씨 남기는 정도'가 바뀌면 다시 부른다)
 function cutItem(it) {
   it.cuts = []; it.empties = [];
-  if (!it.warped || !it.page) return;
+  if (!it.raw || !it.page) return;
   const thr = +$("thr").value / 100;
   const chars = CHARS.slice((it.page - 1) * PER_PAGE, it.page * PER_PAGE);
   chars.forEach((ch, i) => {
-    const cell = cutCell(it.warped, cellBox(i), thr);
+    const cell = cutRaw(it.raw[i], thr);
     if (cell.empty) it.empties.push(i); else it.cuts.push({ char: ch, index: i, png: glyphPng(cell) });
   });
 }
+// 넣을 글자: 사용자가 누르지 않은(빼지 않은) 것만
+const keptCuts = (it) => it.cuts.filter((c) => !it.excluded.has(c.index));
 
 function renderItem(it) {
   let card = document.getElementById("photo-" + it.id);
@@ -323,6 +329,7 @@ function renderItem(it) {
   card.dataset.page = it.page || "";
   card.dataset.auto = it.auto || "";
   card.dataset.empty = (it.empties || []).join(",");
+  card.dataset.cuts = (it.cuts || []).map((c) => c.index).join(",");
 
   const head = document.createElement("div"); head.className = "photo-head";
   const thumb = document.createElement("canvas"); thumb.className = "thumb";
@@ -358,12 +365,12 @@ function renderItem(it) {
     if (it.page) {
       const total = Math.min(PER_PAGE, CHARS.length - (it.page - 1) * PER_PAGE);
       const p = document.createElement("p"); p.className = "hint";
-      p.textContent = `${total}칸 중 ${it.cuts.length}칸에 글씨가 있습니다.`;
+      p.textContent = `${total}칸 중 ${it.cuts.length}칸에 글씨가 있습니다.${it.excluded.size ? ` 그중 ${it.excluded.size}자는 빼기로 했습니다.` : ""}`;
       info.append(p);
     }
     const flip = document.createElement("button"); flip.type = "button"; flip.className = "btn small quiet";
     flip.textContent = "거꾸로 펴졌으면 누르기";
-    flip.addEventListener("click", () => { it.start = (it.start + 2) % 4; rewarp(it); cutItem(it); renderItem(it); renderBatch(); });
+    flip.addEventListener("click", () => { it.start = (it.start + 2) % 4; rewarp(it); it.excluded.clear(); cutItem(it); renderItem(it); renderBatch(); });
     info.append(flip);
   }
   head.append(thumb, info);
@@ -380,9 +387,21 @@ function renderItem(it) {
     const byIndex = new Map(it.cuts.map((c) => [c.index, c]));
     chars.forEach((ch, i) => {
       const c = byIndex.get(i);
-      const item = document.createElement("div"); item.className = "glyph" + (c ? "" : " empty");
-      const tile = document.createElement("div"); tile.className = "tile";
-      if (c) { const img = new Image(); img.src = c.png; img.alt = ""; tile.append(img); } else tile.textContent = "빈칸";
+      if (!c && it.empties.length > chars.length / 2) return; // 다시 쓰기 종이처럼 빈칸이 많으면 빈칸은 감춘다
+      const out = c && it.excluded.has(i);
+      const item = document.createElement("div"); item.className = "glyph" + (c ? "" : " empty") + (out ? " out" : "");
+      const tile = document.createElement(c ? "button" : "div"); tile.className = "tile";
+      if (c) {
+        tile.type = "button";
+        tile.setAttribute("aria-pressed", String(out));
+        tile.setAttribute("aria-label", `${ch}: ${out ? "빼기로 함, 다시 쓸 글자" : "넣기"}`);
+        const img = new Image(); img.src = c.png; img.alt = ""; tile.append(img);
+        tile.addEventListener("click", () => {
+          if (it.excluded.has(i)) it.excluded.delete(i); else it.excluded.add(i);
+          renderItem(it); renderBatch();
+          const d = document.querySelector(`#photo-${it.id} details`); if (d) d.open = true;
+        });
+      } else tile.textContent = "빈칸";
       const name = document.createElement("div"); name.className = "name"; name.textContent = ch;
       const no = document.createElement("div"); no.className = "no";
       no.textContent = `${Math.floor(i / L.cols) + 1}줄 ${i % L.cols + 1}칸`;
@@ -393,7 +412,7 @@ function renderItem(it) {
     det.addEventListener("toggle", () => { if (det.open) paint(); });
     if (det.open) paint();
     const cap = document.createElement("p"); cap.className = "hint";
-    cap.textContent = "이름이 모두 한 칸씩 밀려 있으면 위에서 장 번호를 다시 골라 주세요. 빨간 네모 안이 잘라 낸 부분입니다.";
+    cap.textContent = "마음에 안 드는 글자를 누르면 빨간 X가 붙고 모음에 넣지 않습니다. 그 글자는 '다시 쓸 글자'에 들어가서 다시 쓸 종이로 받을 수 있습니다. 다시 누르면 되돌아옵니다.";
     views.append(cap, grid, pageCv);
     det.append(sum, views);
     card.append(det);
@@ -404,7 +423,8 @@ function renderBatch() {
   const ready = items.filter((it) => it.warped && it.page && !it.sample);
   const needPage = items.filter((it) => it.warped && !it.page).length;
   const failed = items.filter((it) => it.error).length;
-  const glyphs = ready.reduce((a, it) => a + it.cuts.length, 0);
+  const glyphs = ready.reduce((a, it) => a + keptCuts(it).length, 0);
+  const outN = ready.reduce((a, it) => a + it.excluded.size, 0);
   const btn = $("save-cuts"), note = $("save-note");
   $("save-box").hidden = !items.length;
   const pageCount = new Map();
@@ -415,26 +435,31 @@ function renderBatch() {
   if (needPage) msgs.push(`장 번호를 골라야 하는 사진이 ${needPage}장 있습니다. 고르지 않으면 넣지 않습니다.`);
   if (failed) msgs.push(`모서리를 찾지 못한 사진 ${failed}장은 빼고 넣습니다.`);
   if (twice.length) msgs.push(`${twice.join(", ")}이 두 번 이상 있습니다. 같은 글자는 후보로 쌓입니다.`);
-  const dup = ready.reduce((a, it) => a + it.cuts.filter((c) => col.byChar.has(c.char)).length, 0);
+  const dup = ready.reduce((a, it) => a + keptCuts(it).filter((c) => col.byChar.has(c.char)).length, 0);
+  if (outN) msgs.push(`뺀 글자 ${outN}자는 넣지 않고 '다시 쓸 글자'에 담습니다.`);
   if (dup) msgs.push(`이미 모인 글자 ${dup}개는 후보로 추가되고, '모인 글자'에서 어느 쪽을 쓸지 고를 수 있습니다.`);
   if (batchSaved) { btn.disabled = true; btn.textContent = "모음에 넣었습니다"; return; }
-  btn.disabled = !glyphs;
-  btn.textContent = glyphs ? `사진 ${ready.length}장의 글자 ${glyphs}개를 모음에 넣기` : "넣을 글자가 없습니다";
+  btn.disabled = !glyphs && !outN;
+  btn.textContent = glyphs ? `사진 ${ready.length}장의 글자 ${glyphs}개를 모음에 넣기` : outN ? "뺀 글자만 '다시 쓸 글자'에 담기" : "넣을 글자가 없습니다";
   note.textContent = msgs.join(" ");
 }
 
 async function saveBatch() {
   const ready = items.filter((it) => it.warped && it.page && !it.sample);
   if (batchSaved || !ready.length) return;
+  if (!ready.some((it) => keptCuts(it).length || it.excluded.size)) return;
   const now = Date.now();
-  const list = ready.flatMap((it) => it.cuts.map((c) => ({ char: c.char, png: c.png, page: it.page, addedAt: now })));
+  const list = ready.flatMap((it) => keptCuts(it).map((c) => ({ char: c.char, png: c.png, page: it.page, addedAt: now })));
+  const outChars = ready.flatMap((it) => it.cuts.filter((c) => it.excluded.has(c.index)).map((c) => c.char));
   $("save-cuts").disabled = true;
   try {
     const dup = await addGlyphs(list);
+    // 새로 넣은 글자는 다시 쓸 목록에서 빼고, 뺀 글자는 목록에 담는다
+    setRewrite([...rewriteList().filter((c) => !list.some((g) => g.char === c)), ...outChars]);
     batchSaved = true;
     await askPersist();
     renderAll();
-    $("save-note").textContent = `${list.length}개를 넣었습니다.${dup ? ` 그중 ${dup}자는 이미 있던 글자라 '고를 글자'에 표시했습니다.` : ""} '모인 글자' 탭에서 확인할 수 있습니다.`;
+    $("save-note").textContent = `${list.length}개를 넣었습니다.${dup ? ` 그중 ${dup}자는 이미 있던 글자라 '고를 글자'에 표시했습니다.` : ""}${outChars.length ? ` 뺀 ${outChars.length}자는 '다시 쓸 글자'에 담았습니다.` : ""} '모인 글자' 탭에서 확인할 수 있습니다.`;
     $("save-note").dataset.kind = "ok";
   } catch {
     $("save-cuts").disabled = false;
@@ -443,7 +468,13 @@ async function saveBatch() {
 }
 
 function setStatus(text, kind) { const s = $("status"); s.textContent = text; s.dataset.kind = kind || ""; }
-function rewarp(it) { it.warped = warp(it.src, mapFor(it.quad, it.start, it.src, it.src.w / it.det.w)); }
+function rewarp(it) {
+  const map = mapFor(it.quad, it.start, it.src, it.src.w / it.det.w);
+  it.warped = warp(it.src, map);
+  // 칸마다 사진 원본에서 크게 떠 둔다 (작은 칸도 선명하게, '글씨 남기는 정도'를 바꿀 때 다시 쓴다)
+  it.raw = [];
+  for (let i = 0; i < PER_PAGE; i++) it.raw.push(sampleCell(it.src, map, i));
+}
 
 // 사진 파일을 그림으로 연다. 안 되면 다른 방법으로 한 번 더 시도한다
 async function openImage(blob) {
@@ -486,12 +517,11 @@ async function processOne(blob, it) {
     rewarp(it);
     let read = readPageNo(it.warped);
     if (!read) { it.start = (it.start + 2) % 4; rewarp(it); read = readPageNo(it.warped); if (!read) { it.start = (it.start + 2) % 4; rewarp(it); } }
-    it.src = null; // 원본 크기 사진은 더 쓰지 않으므로 메모리에서 뺀다
     if (read) { it.page = read.page; it.auto = read.page; it.sure = read.sure; }
     cutItem(it);
   } catch (e) {
     // 어떤 단계에서 멈췄는지 알 수 있도록 원인을 짧게 보여 준다
-    it.src = null; it.warped = null;
+    it.src = null; it.warped = null; it.raw = null;
     it.error = `이 사진을 처리하다 멈췄습니다 (${(e && (e.name || e.message)) || "알 수 없는 오류"}). 휴대폰 메모리가 모자랐을 수 있습니다. 사진을 몇 장씩 나눠서 골라 주세요.`;
   }
 }
@@ -503,7 +533,7 @@ async function processFiles(files, isSample) {
   $("save-note").dataset.kind = "";
   document.body.dataset.done = "";
   const list = [...files];
-  list.forEach((f, i) => items.push({ id: ++itemSeq, no: i + 1, name: isSample ? "" : f.name || "", sample: isSample, start: 0 }));
+  list.forEach((f, i) => items.push({ id: ++itemSeq, no: i + 1, name: isSample ? "" : f.name || "", sample: isSample, start: 0, excluded: new Set() }));
   items.forEach(renderItem);
   renderBatch();
   for (let i = 0; i < list.length; i++) {
@@ -603,6 +633,99 @@ async function downloadFont() {
   }
 }
 
+// ================= 다시 쓸 글자와 종이 받기 =================
+function rewriteList() { try { return JSON.parse(localStorage.getItem("rewrite") || "[]").filter((c) => CHARS.includes(c)); } catch { return []; } }
+function setRewrite(list) {
+  const uniq = CHARS.filter((c) => list.includes(c)); // 양식 순서대로, 겹침 없이
+  try { localStorage.setItem("rewrite", JSON.stringify(uniq)); } catch {}
+  renderRewrite();
+}
+// 파일 하나를 사용자에게 건넨다 (claude.ai에서는 저장 확인 창, 파일로 열었을 때는 바로 내려받기)
+async function saveFile(filename, data, mime) {
+  const downloads = await getDownloads();
+  if (downloads) return downloads.save({ filename, data: new Blob([data], { type: mime }) });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: mime }));
+  a.download = filename; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+async function downloadSheet(kind) {
+  const msg = kind === "blank" ? $("blank-msg") : $("rw-msg");
+  const say = (t, k) => { msg.textContent = t; msg.dataset.kind = k || ""; };
+  let active = null, title = "손글씨 모으기 양식", filename = `handwriting-form-${today()}.html`;
+  if (kind === "rewrite") {
+    const list = rewriteList();
+    if (!list.length) return say("다시 쓸 글자가 없습니다. 먼저 글자를 골라 담아 주세요.", "error");
+    active = new Set(list.map((c) => CHARS.indexOf(c)));
+    title = `다시 쓰기 종이 (${list.length}자)`; filename = `rewrite-sheet-${today()}.html`;
+  }
+  try {
+    await saveFile(filename, sheetDocument(L, active, title), "text/html");
+    say(`"${filename}"을 저장했습니다. 이 파일을 열어 A4, 배율 100%로 인쇄해 주세요. 찍은 사진은 '사진으로 글자 넣기'에 그대로 넣으면 됩니다.`, "ok");
+  } catch (e) {
+    say(e && e.code === "declined" ? "저장을 취소했습니다." : "이 화면에서는 파일을 저장할 수 없습니다. 컴퓨터 브라우저에서 index.html 파일을 열어 받아 주세요.", e && e.code === "declined" ? "" : "error");
+  }
+}
+function renderRewrite() {
+  const list = rewriteList(), box = $("rw-list");
+  box.replaceChildren();
+  $("rw-count").textContent = list.length;
+  for (const ch of list) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip rw-chip";
+    b.textContent = ch + " ×"; b.setAttribute("aria-label", `${ch} 빼기`);
+    b.addEventListener("click", () => setRewrite(rewriteList().filter((c) => c !== ch)));
+    box.append(b);
+  }
+  if (!list.length) { const p = document.createElement("p"); p.className = "hint"; p.textContent = "아직 담은 글자가 없습니다."; box.append(p); }
+  $("rw-download").disabled = !list.length;
+  document.body.dataset.rewrite = list.join("");
+  if (detailChar) { const b = $("detail-rewrite"); if (b) b.textContent = list.includes(detailChar) ? "다시 쓸 글자에서 빼기" : "다시 쓸 글자에 담기"; }
+}
+
+// ================= 글자 고치기 (펜과 지우개) =================
+const ed = { ch: null, g: null, tool: "pen", hist: [], drawing: false, last: null };
+async function openEditor(ch, g) {
+  Object.assign(ed, { ch, g, hist: [], tool: "pen" });
+  const cv = $("ed-canvas"), img = new Image();
+  img.src = g.png; await img.decode();
+  cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0);
+  ed.hist = [ctx.getImageData(0, 0, cv.width, cv.height)];
+  $("ed-title").textContent = `"${ch}" 고치기`;
+  $("ed-reset").hidden = !g.orig;
+  setTool("pen");
+  $("editor").hidden = false;
+  $("editor").scrollIntoView({ block: "start", behavior: "smooth" });
+}
+function setTool(t) { ed.tool = t; $("ed-pen").setAttribute("aria-pressed", String(t === "pen")); $("ed-eraser").setAttribute("aria-pressed", String(t === "eraser")); }
+function edPoint(e) { const cv = $("ed-canvas"), r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+function edStroke(p) {
+  const ctx = $("ed-canvas").getContext("2d");
+  ctx.globalCompositeOperation = ed.tool === "eraser" ? "destination-out" : "source-over";
+  ctx.strokeStyle = "#16181a"; ctx.fillStyle = "#16181a"; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.lineWidth = +$("ed-size").value * (ed.tool === "eraser" ? 2 : 1);
+  ctx.beginPath(); ctx.moveTo(...(ed.last || p)); ctx.lineTo(...p); ctx.stroke();
+  ed.last = p;
+}
+function edEnd() {
+  if (!ed.drawing) return;
+  ed.drawing = false; ed.last = null;
+  const cv = $("ed-canvas");
+  ed.hist.push(cv.getContext("2d").getImageData(0, 0, cv.width, cv.height));
+  if (ed.hist.length > 40) ed.hist.splice(1, 1);
+}
+async function saveEdit() {
+  const png = $("ed-canvas").toDataURL("image/png");
+  const rec = { ...ed.g, png, orig: ed.g.orig || ed.g.png };
+  await tx("glyphs", "readwrite", (g) => g.put(rec));
+  await loadCollection();
+  $("editor").hidden = true;
+  renderAll();
+  if (detailChar) openDetail(detailChar);
+}
+
 // ================= 탭과 시작 =================
 function showTab(name) {
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
@@ -611,7 +734,7 @@ function showTab(name) {
   if (name === "add" && !items.length && SAMPLE.startsWith("data:")) runSample();
   if (name === "preview") refreshPreview();
 }
-function renderAll() { renderStatus(); renderBackupState(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
+function renderAll() { renderStatus(); renderBackupState(); renderRewrite(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else $("detail").hidden = true; } }
 
 const showThr = () => { $("thr-val").textContent = $("thr").value; };
 showThr();
@@ -632,6 +755,23 @@ showPvSize();
 $("pv-text").addEventListener("input", renderPreview);
 $("pv-size").addEventListener("input", () => { showPvSize(); renderPreview(); });
 $("pv-download").addEventListener("click", downloadFont);
+$("rw-download").addEventListener("click", () => downloadSheet("rewrite"));
+$("blank-download").addEventListener("click", () => downloadSheet("blank"));
+$("rw-missing").addEventListener("click", () => setRewrite([...rewriteList(), ...CHARS.filter((c) => !col.byChar.has(c))]));
+$("rw-clear").addEventListener("click", () => setRewrite([]));
+$("detail-rewrite").addEventListener("click", () => {
+  const l = rewriteList();
+  setRewrite(l.includes(detailChar) ? l.filter((c) => c !== detailChar) : [...l, detailChar]);
+});
+$("ed-pen").addEventListener("click", () => setTool("pen"));
+$("ed-eraser").addEventListener("click", () => setTool("eraser"));
+$("ed-undo").addEventListener("click", () => { if (ed.hist.length > 1) { ed.hist.pop(); $("ed-canvas").getContext("2d").putImageData(ed.hist[ed.hist.length - 1], 0, 0); } });
+$("ed-reset").addEventListener("click", async () => { if (ed.g && ed.g.orig) { const img = new Image(); img.src = ed.g.orig; await img.decode(); const cv = $("ed-canvas"), ctx = cv.getContext("2d"); ctx.globalCompositeOperation = "source-over"; ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0); ed.hist.push(ctx.getImageData(0, 0, cv.width, cv.height)); } });
+$("ed-save").addEventListener("click", saveEdit);
+$("ed-cancel").addEventListener("click", () => { $("editor").hidden = true; });
+$("ed-canvas").addEventListener("pointerdown", (e) => { e.preventDefault(); $("ed-canvas").setPointerCapture(e.pointerId); ed.drawing = true; ed.last = null; edStroke(edPoint(e)); });
+$("ed-canvas").addEventListener("pointermove", (e) => { if (ed.drawing) edStroke(edPoint(e)); });
+["pointerup", "pointercancel", "pointerleave"].forEach((t) => $("ed-canvas").addEventListener(t, edEnd));
 $("save-cuts").addEventListener("click", saveBatch);
 $("backup-save").addEventListener("click", saveBackup);
 $("backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadBackup(f); e.target.value = ""; });
@@ -648,7 +788,7 @@ $("go-backup").addEventListener("click", () => showTab("backup"));
 (async () => {
   try { await loadCollection(); }
   catch { $("store-error").hidden = false; }
-  renderStatus(); renderBackupState();
+  renderStatus(); renderBackupState(); renderRewrite();
   let tab = null;
   try { tab = localStorage.getItem("tab"); } catch {}
   showTab(tab || (col.byChar.size ? "status" : "add"));

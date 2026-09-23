@@ -1,4 +1,4 @@
-// 4단계 확인: 9장을 모두 넣고, 문장 미리보기와 글꼴 파일(.ttf)을 확인한다.
+// 4단계 확인: 양식을 넣고, 문장 미리보기와 글꼴 파일(.ttf)을 확인한다.
 // 실행: node tests/make_photos.mjs && node tests/run_font.mjs  (글꼴 검사는 tests/check_font.py)
 import { createRequire } from "module";
 import fs from "fs";
@@ -20,11 +20,11 @@ page.on("request", (r) => { if (!/^(file|data|blob):/.test(r.url())) external.pu
 await page.goto("file://" + path.join(root, "cutter", "index.html"));
 await page.waitForFunction(() => document.body.dataset.ready === "1");
 
-// 9장 넣기
+// 양식 한 장 넣기
 await page.click("#tab-add");
 await page.waitForFunction(() => document.body.dataset.done);
 await page.evaluate(() => { document.body.dataset.done = ""; });
-await page.setInputFiles("#file", [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => path.join(root, "tests", "photos", `all-p${n}.jpg`)));
+await page.setInputFiles("#file", path.join(root, "tests", "photos", "p1-straight.jpg"));
 await page.waitForFunction(() => document.body.dataset.done !== "", null, { timeout: 60000 });
 await page.click("#save-cuts");
 await page.waitForFunction(() => /넣었습니다/.test(document.getElementById("save-note").textContent));
@@ -36,7 +36,7 @@ await page.waitForFunction(() => document.body.dataset.pvReady, null, { timeout:
 const buildMs = Date.now() - t0;
 const status = await page.$eval("#pv-status", (e) => e.textContent);
 check(/290자/.test(status), `글꼴 만들기: ${status} (${buildMs}ms)`);
-// 시험 사진에서 9장의 '2' 칸은 일부러 비워 두었으므로 '2'만 빠져 있어야 한다
+// 시험 사진에서 '2' 칸은 일부러 비워 두었으므로 '2'만 빠져 있어야 한다
 check(await page.evaluate(() => document.body.dataset.pvMissing) === "2", "'오늘 날씨가 참 좋다 2026': 일부러 비운 '2'만 기본 글꼴, 나머지는 손글씨");
 const usesFont = await page.evaluate(() => { const f = getComputedStyle(document.getElementById("pv-out")).fontFamily; return /HandPreview/.test(f) && [...document.fonts].some((x) => /HandPreview/.test(x.family) && x.status === "loaded"); });
 check(usesFont, "미리보기가 만든 글꼴을 쓰고, 브라우저가 글꼴을 문제없이 읽음");

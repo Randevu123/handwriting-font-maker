@@ -1,0 +1,64 @@
+// 손글씨 양식 한 장을 SVG로 그린다. 인쇄용 양식(form.html)과
+// 글자 모음 화면의 "다시 쓸 종이"가 이 코드를 함께 써서 칸 위치가 늘 같다.
+// L: form/layout.json 내용
+"use strict";
+
+function sheetEsc(c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c] || c; }
+
+// active: 쓸 칸 번호(Set). 없으면 모든 칸. title: 머리글 제목
+function sheetSvg(L, pageNo, total, active, title) {
+  const per = L.cols * L.rows, chars = [...L.chars].slice((pageNo - 1) * per, pageNo * per);
+  const o = [`<svg class="sheet" viewBox="0 0 ${L.page_w} ${L.page_h}" xmlns="http://www.w3.org/2000/svg">`,
+    `<rect width="${L.page_w}" height="${L.page_h}" fill="#fff"/>`];
+  // 모서리 표시: 사진에서 종이 위치를 찾는 기준
+  const g = L.mark_gap, m = L.mark, fx = L.page_w - g - m, fy = L.page_h - g - m;
+  for (const [x, y] of [[g, g], [fx, g], [g, fy], [fx, fy]]) o.push(`<rect x="${x}" y="${y}" width="${m}" height="${m}" fill="#000"/>`);
+  o.push(`<text x="${L.grid_x}" y="22" font-size="6" font-weight="700" fill="#222">${title}</text>`);
+  o.push(`<text x="${L.grid_x}" y="29" font-size="3.4" fill="#555">왼쪽 위 작은 글자를 보고, 칸 안에 평소 글씨체로 써 주세요. 검은 볼펜이나 사인펜이 좋습니다.</text>`);
+  o.push(`<text x="${L.page_w - L.grid_x}" y="24" font-size="8" font-weight="700" text-anchor="end" fill="#222">${pageNo} / ${total}</text>`);
+  chars.forEach((ch, i) => {
+    const r = Math.floor(i / L.cols), c = i % L.cols, x = L.grid_x + c * L.cell, y = L.grid_y + r * L.cell;
+    const on = !active || active.has(i + (pageNo - 1) * per);
+    o.push(`<g class="cell" data-i="${i}" data-on="${on ? 1 : 0}">`);
+    if (on) {
+      o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"/>`);
+      o.push(`<text class="label" x="${x + 0.9}" y="${y + 3}" font-size="2.5" fill="#c4c4c4">${sheetEsc(ch)}</text>`);
+    } else {
+      // 쓰지 않는 칸: 아주 옅은 빗금 (사진에서는 종이 바탕으로 지워진다)
+      o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="#f4f4f4" stroke="#444" stroke-width="0.3"/>`);
+      o.push(`<path d="M${x + 1.5} ${y + L.cell - 1.5}L${x + L.cell - 1.5} ${y + 1.5}" stroke="#e2e2e2" stroke-width="0.3"/>`);
+    }
+    o.push(`</g>`);
+  });
+  const shown = active ? chars.filter((_, i) => active.has(i + (pageNo - 1) * per)).length : chars.length;
+  o.push(`<text x="${L.page_w / 2}" y="${L.grid_y + L.rows * L.cell + 8}" font-size="3.2" text-anchor="middle" fill="#777">${active ? `다시 쓸 글자 ${shown}자 · 빗금 칸은 비워 두세요` : `글자 ${shown}자`} · 칸 밖이나 검은 네모에는 쓰지 마세요</text>`);
+  o.push("</svg>");
+  return o.join("\n");
+}
+
+// 인쇄용 문서 전체 (A4, 여백 없음)
+function sheetDocument(L, active, title) {
+  const per = L.cols * L.rows, pages = Math.ceil([...L.chars].length / per);
+  const list = [];
+  for (let p = 1; p <= pages; p++) {
+    if (active && ![...active].some((i) => Math.floor(i / per) === p - 1)) continue;
+    list.push(`<section class="page">${sheetSvg(L, p, pages, active, title)}</section>`);
+  }
+  const font = "'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR',sans-serif";
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+<style>
+@page { size: A4; margin: 0; }
+body { margin: 0; background: #e9e9e6; font-family: ${font}; }
+svg text { font-family: ${font}; }
+.guide { max-width: 210mm; margin: 16px auto; padding: 16px 20px; background: #fff; border-radius: 8px; line-height: 1.6; }
+.page { width: 210mm; height: 297mm; margin: 0 auto 24px; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+.sheet { display: block; width: 100%; height: 100%; }
+@media screen and (max-width: 820px) { .guide { margin: 16px; } .page { width: calc(100vw - 32px); height: calc((100vw - 32px) * 297 / 210); } }
+@media print { body { background: #fff; } .guide { display: none; } .page { margin: 0; box-shadow: none; break-after: page; } .page:last-child { break-after: auto; } }
+</style></head><body>
+<div class="guide"><b>${title}</b> (${list.length}장)<br>
+Ctrl + P(맥은 Command + P)로 인쇄하세요. 용지 A4, 배율 100%(실제 크기), 여백 없음. 이 안내 상자는 인쇄되지 않습니다.</div>
+${list.join("\n")}
+</body></html>`;
+}

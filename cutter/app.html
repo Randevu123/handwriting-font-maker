@@ -156,6 +156,22 @@
   .file-btn { position: relative; overflow: hidden; display: inline-block; }
   .file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 100px; }
   .file-btn:focus-within { outline: 3px solid var(--mark); outline-offset: 2px; }
+
+  /* ---- 다시 쓰기, 고치기 ---- */
+  .glyph button.tile { padding: 0; cursor: pointer; font: inherit; position: relative; }
+  .glyph.out .tile { border: 2px solid var(--mark); }
+  .glyph.out .tile::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center;
+                             font-size: 44px; color: var(--mark); opacity: .75; }
+  .glyph.out img { opacity: .35; }
+  .count-badge { font-size: 14px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); vertical-align: 2px; font-variant-numeric: tabular-nums; }
+  .rw-chip { font-size: 16px; }
+  .ed-wrap { width: min(100%, 320px); aspect-ratio: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+  #ed-canvas { width: 100%; height: 100%; touch-action: none; display: block; cursor: crosshair;
+               background-image: linear-gradient(#eef0ee 1px, transparent 1px), linear-gradient(90deg, #eef0ee 1px, transparent 1px);
+               background-size: 25% 25%; }
+  .ed-size { min-width: 140px; flex: 1; }
+  #rw-msg[data-kind="ok"], #blank-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
+  #rw-msg[data-kind="error"], #blank-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
 </style>
 
 <main>
@@ -202,6 +218,38 @@
       </div>
       <p class="hint" id="detail-hint" style="margin-block:6px 12px"></p>
       <div class="cands" id="detail-list"></div>
+      <div class="row" style="margin-top:12px"><button class="btn small quiet" id="detail-rewrite" type="button">다시 쓸 글자에 담기</button></div>
+    </section>
+
+    <section class="panel stack" id="editor" hidden>
+      <h2 id="ed-title" style="margin:0">고치기</h2>
+      <p class="hint">손가락이나 마우스로 그리세요. 펜은 검은 선을 더하고, 지우개는 지웁니다.</p>
+      <div class="ed-wrap"><canvas id="ed-canvas" width="160" height="160"></canvas></div>
+      <div class="row">
+        <button class="chip" id="ed-pen" type="button" aria-pressed="true">펜</button>
+        <button class="chip" id="ed-eraser" type="button" aria-pressed="false">지우개</button>
+        <label class="field ed-size" for="ed-size">굵기
+          <input id="ed-size" type="range" min="2" max="16" value="6">
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn small quiet" id="ed-undo" type="button">되돌리기</button>
+        <button class="btn small quiet" id="ed-reset" type="button" hidden>처음 자른 모양으로</button>
+        <button class="btn small" id="ed-save" type="button">저장</button>
+        <button class="btn small quiet" id="ed-cancel" type="button">닫기</button>
+      </div>
+    </section>
+
+    <section class="panel stack">
+      <h2 style="margin:0">다시 쓸 글자 <span id="rw-count" class="count-badge">0</span></h2>
+      <p class="hint">마음에 안 드는 글자나 아직 없는 글자를 담아 두면, 그 칸만 쓰게 되어 있는 종이를 받을 수 있습니다. 담는 방법: 사진 결과에서 글자 누르기, 또는 모인 글자를 누르고 '다시 쓸 글자에 담기'.</p>
+      <div class="chips" id="rw-list"></div>
+      <div class="row">
+        <button class="btn" id="rw-download" type="button">다시 쓸 종이 받기 (.html)</button>
+        <button class="btn small quiet" id="rw-missing" type="button">빠진 글자 모두 담기</button>
+        <button class="btn small quiet" id="rw-clear" type="button">목록 비우기</button>
+      </div>
+      <p id="rw-msg" role="status"></p>
     </section>
 
     <section class="panel">
@@ -244,6 +292,8 @@
       </label>
       <p id="status" role="status">사진을 고르면 여기에 진행 상황이 나옵니다.</p>
       <p class="hint">Claude 앱 안에서 사진 고르기 창이 열리지 않으면, 이 링크를 사파리나 크롬 같은 브라우저에서 열어 주세요.</p>
+      <div class="row"><button class="btn small quiet" id="blank-download" type="button">빈 양식 받기 (.html, 인쇄용)</button></div>
+      <p id="blank-msg" role="status"></p>
     </section>
 
     <div class="stack" id="photos"></div>
@@ -311,6 +361,9 @@
 
 <script>
 /*CUT_JS*/
+</script>
+<script>
+/*SHEET_JS*/
 </script>
 <script>
 /*FONT_JS*/
