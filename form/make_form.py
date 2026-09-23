@@ -80,7 +80,7 @@ def page_svg(page_no, total, chars):
     out.append(f'<text x="{GRID_X}" y="22" font-size="6" font-weight="700" '
                f'fill="#222">손글씨 모으기 양식</text>')
     out.append(f'<text x="{GRID_X}" y="29" font-size="3.6" fill="#555">'
-               '회색 글자를 보고 칸 가운데에 평소처럼 크게 써 주세요. '
+               '칸 가운데 회색 글자 위에 평소 글씨체로 덧써 주세요. '
                '검은 볼펜이나 사인펜이 좋습니다.</text>')
     out.append(f'<text x="{PAGE_W - GRID_X}" y="24" font-size="8" font-weight="700" '
                f'text-anchor="end" fill="#222">{page_no} / {total}</text>')
@@ -94,11 +94,11 @@ def page_svg(page_no, total, chars):
         # 크기 맞추기용 옅은 점선 십자
         out.append(f'<path d="M{cx} {y + 3}V{y + CELL - 3}M{x + 3} {cy}H{x + CELL - 3}" '
                    'stroke="#e2e2e2" stroke-width="0.25" stroke-dasharray="1 1"/>')
-        # 작은 표시(기본) / 크게 옅게(선택) 두 가지 중 화면 버튼으로 고른다
+        # 가운데 크게(기본) / 구석에 작게(선택) 두 가지 중 화면 버튼으로 고른다
         out.append(f'<text class="label" x="{x + 1.8}" y="{y + 5.6}" font-size="4.6" '
                    f'fill="#8a8a8a">{esc(ch)}</text>')
         out.append(f'<text class="trace" x="{cx}" y="{cy + 7.5}" font-size="21" '
-                   f'text-anchor="middle" fill="#ececec">{esc(ch)}</text>')
+                   f'text-anchor="middle" fill="#d4d4d4">{esc(ch)}</text>')
     # 바닥글
     first = (page_no - 1) * PER_PAGE + 1
     out.append(f'<text x="{PAGE_W / 2}" y="{GRID_Y + ROWS * CELL + 10}" font-size="3.4" '
@@ -134,8 +134,8 @@ def build_html():
   .page {{ width: 210mm; height: 297mm; margin: 0 auto 24px; background: #fff;
           box-shadow: 0 1px 6px rgba(0,0,0,.2); }}
   .sheet {{ display: block; width: 100%; height: 100%; }}
-  body:not(.trace-mode) .trace {{ display: none; }}
-  body.trace-mode .label {{ display: none; }}
+  body.label-mode .trace {{ display: none; }}
+  body:not(.label-mode) .label {{ display: none; }}
   @media screen and (max-width: 820px) {{
     .guide {{ margin: 16px; }}
     .page {{ width: calc(100vw - 32px); height: calc((100vw - 32px) * 297 / 210); }}
@@ -159,15 +159,15 @@ def build_html():
   </ol>
   칸에 쓸 글자를 어떻게 보여 줄지 고르세요.
   <div>
-    <button type="button" id="mode-label" aria-pressed="true">칸 구석에 작게 (권장)</button>
-    <button type="button" id="mode-trace" aria-pressed="false">칸 가운데에 크고 옅게</button>
+    <button type="button" id="mode-trace" aria-pressed="true">칸 가운데에 크게 (기본)</button>
+    <button type="button" id="mode-label" aria-pressed="false">칸 구석에 작게</button>
   </div>
 </div>
 {sheets}
 <script>
   const a = document.getElementById('mode-label'), b = document.getElementById('mode-trace');
   function set(trace) {{
-    document.body.classList.toggle('trace-mode', trace);
+    document.body.classList.toggle('label-mode', !trace);
     a.setAttribute('aria-pressed', String(!trace));
     b.setAttribute('aria-pressed', String(trace));
   }}
