@@ -151,6 +151,11 @@
   .swatch { display: inline-block; width: 0.9em; height: 0.9em; vertical-align: -0.1em; border-bottom: 3px dotted #c25e00; }
   #pv-dl-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
   #pv-dl-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
+
+  /* 파일 고르기: 입력 칸을 숨기지 않고 버튼 안에 투명하게 둔다 (일부 휴대폰 앱에서 숨긴 칸은 열리지 않음) */
+  .file-btn { position: relative; overflow: hidden; display: inline-block; }
+  .file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 100px; }
+  .file-btn:focus-within { outline: 3px solid var(--mark); outline-offset: 2px; }
 </style>
 
 <main>
@@ -228,8 +233,9 @@
     <section class="panel controls">
       <p>양식을 한 장씩 찍은 사진을 <b>여러 장 한꺼번에</b> 고르세요. 몇 번째 장인지는 종이 오른쪽 위 번호를 보고 알아서 읽습니다.</p>
       <div class="row">
-        <label class="btn" for="file">양식 사진 고르기 (여러 장 가능)</label>
-        <input id="file" type="file" accept="image/*" multiple hidden>
+        <label class="btn file-btn">양식 사진 고르기 (여러 장 가능)
+          <input id="file" class="file-input" type="file" accept="image/*" multiple>
+        </label>
         <button class="btn quiet" id="sample" type="button">예시 사진으로 해 보기</button>
       </div>
       <label class="field" for="thr">글씨를 남기는 정도: <span id="thr-val"></span>
@@ -237,6 +243,7 @@
         <span class="hint">글씨가 끊겨 보이면 오른쪽으로, 회색 안내 글자나 얼룩이 남으면 왼쪽으로 옮겨 보세요. 모든 사진에 함께 적용됩니다.</span>
       </label>
       <p id="status" role="status">사진을 고르면 여기에 진행 상황이 나옵니다.</p>
+      <p class="hint">Claude 앱 안에서 사진 고르기 창이 열리지 않으면, 이 링크를 사파리나 크롬 같은 브라우저에서 열어 주세요.</p>
     </section>
 
     <div class="stack" id="photos"></div>
@@ -293,8 +300,9 @@
       <h2>백업 파일 불러오기</h2>
       <p>저장해 둔 백업 파일을 고르면 글자를 합쳐 넣습니다. 이미 있는 글자는 그대로 두고, 없던 글자만 더합니다.</p>
       <div class="row">
-        <label class="btn quiet" for="backup-file">백업 파일 고르기</label>
-        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+        <label class="btn quiet file-btn">백업 파일 고르기
+          <input id="backup-file" class="file-input" type="file" accept=".json,application/json">
+        </label>
       </div>
     </section>
     <p id="backup-msg" role="status"></p>

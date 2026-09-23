@@ -272,19 +272,20 @@ function openDetail(ch) {
 // 사진 한 장 = item {id, name, det, warped, quad, start, page, auto, sure, cuts, error, sample}
 let items = [], itemSeq = 0, batchSaved = false;
 
+const THUMB = 240;
 function drawSource(it, cv) {
-  const det = it.det;
-  cv.width = det.w; cv.height = det.h;
+  const det = it.det, k = THUMB / Math.max(det.w, det.h);
+  cv.width = Math.round(det.w * k); cv.height = Math.round(det.h * k);
   const ctx = cv.getContext("2d");
-  ctx.drawImage(det.canvas, 0, 0);
+  ctx.drawImage(it.thumb, 0, 0, cv.width, cv.height);
   if (!it.quad) return;
-  const q = [0, 1, 2, 3].map((t) => it.quad[(it.start + t) % 4]);
-  const lw = Math.max(2, det.w / 300);
+  const q = [0, 1, 2, 3].map((t) => it.quad[(it.start + t) % 4]).map((p) => ({ x: p.x * k, y: p.y * k }));
+  const lw = 2;
   ctx.strokeStyle = "#d23f2c"; ctx.fillStyle = "#d23f2c"; ctx.lineWidth = lw;
   ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke();
   q.forEach((p) => { ctx.beginPath(); ctx.arc(p.x, p.y, lw * 3, 0, Math.PI * 2); ctx.fill(); });
-  ctx.font = `bold ${lw * 9}px sans-serif`;
-  ctx.fillText("위", (q[0].x + q[1].x) / 2 - lw * 4, (q[0].y + q[1].y) / 2 + lw * 12);
+  ctx.font = "bold 16px sans-serif";
+  ctx.fillText("위", (q[0].x + q[1].x) / 2 - 8, (q[0].y + q[1].y) / 2 + 22);
 }
 function drawPage(it, cv, count) {
   cv.width = PW; cv.height = PH;
@@ -305,7 +306,7 @@ function cutItem(it) {
   const chars = CHARS.slice((it.page - 1) * PER_PAGE, it.page * PER_PAGE);
   chars.forEach((ch, i) => {
     const cell = cutCell(it.warped, cellBox(i), thr);
-    if (cell.empty) it.empties.push(i); else it.cuts.push({ char: ch, index: i, canvas: glyphCanvas(cell) });
+    if (cell.empty) it.empties.push(i); else it.cuts.push({ char: ch, index: i, png: glyphPng(cell) });
   });
 }
 
@@ -325,7 +326,7 @@ function renderItem(it) {
 
   const head = document.createElement("div"); head.className = "photo-head";
   const thumb = document.createElement("canvas"); thumb.className = "thumb";
-  if (it.det) drawSource(it, thumb);
+  if (it.thumb) drawSource(it, thumb);
   const info = document.createElement("div"); info.className = "photo-info";
   const title = document.createElement("p"); title.className = "photo-title";
   title.textContent = it.sample ? "예시 사진 (가짜 손글씨)" : `사진 ${it.no}${it.name ? " · " + it.name : ""}`;
@@ -381,7 +382,7 @@ function renderItem(it) {
       const c = byIndex.get(i);
       const item = document.createElement("div"); item.className = "glyph" + (c ? "" : " empty");
       const tile = document.createElement("div"); tile.className = "tile";
-      if (c) { const img = new Image(); img.src = c.canvas.toDataURL(); img.alt = ""; tile.append(img); } else tile.textContent = "빈칸";
+      if (c) { const img = new Image(); img.src = c.png; img.alt = ""; tile.append(img); } else tile.textContent = "빈칸";
       const name = document.createElement("div"); name.className = "name"; name.textContent = ch;
       const no = document.createElement("div"); no.className = "no";
       no.textContent = `${Math.floor(i / L.cols) + 1}줄 ${i % L.cols + 1}칸`;
@@ -426,7 +427,7 @@ async function saveBatch() {
   const ready = items.filter((it) => it.warped && it.page && !it.sample);
   if (batchSaved || !ready.length) return;
   const now = Date.now();
-  const list = ready.flatMap((it) => it.cuts.map((c) => ({ char: c.char, png: c.canvas.toDataURL("image/png"), page: it.page, addedAt: now })));
+  const list = ready.flatMap((it) => it.cuts.map((c) => ({ char: c.char, png: c.png, page: it.page, addedAt: now })));
   $("save-cuts").disabled = true;
   try {
     const dup = await addGlyphs(list);
@@ -444,33 +445,55 @@ async function saveBatch() {
 function setStatus(text, kind) { const s = $("status"); s.textContent = text; s.dataset.kind = kind || ""; }
 function rewarp(it) { it.warped = warp(it.src, mapFor(it.quad, it.start, it.src, it.src.w / it.det.w)); }
 
-async function processOne(blob, it) {
+// 사진 파일을 그림으로 연다. 안 되면 다른 방법으로 한 번 더 시도한다
+async function openImage(blob) {
   try {
     const url = URL.createObjectURL(blob);
     const img = new Image(); img.src = url;
     try { await img.decode(); } finally { URL.revokeObjectURL(url); }
+    if (img.naturalWidth) return img;
+  } catch {}
+  if (window.createImageBitmap) return await createImageBitmap(blob);
+  throw new Error("decode");
+}
+
+async function processOne(blob, it) {
+  let img;
+  try { img = await openImage(blob); }
+  catch {
+    it.error = "사진 파일을 열지 못했습니다. JPG나 PNG 사진을 골라 주세요. 아이폰 사진이면 설정 > 카메라 > 포맷에서 '높은 호환성'으로 찍어 보세요.";
+    return;
+  }
+  try {
     it.src = toGray(img, MAX_SRC, false);
     it.det = toGray(img, DET, true);
-  } catch {
-    it.error = "사진 파일을 열지 못했습니다. JPG나 PNG 사진을 골라 주세요. 아이폰 사진이면 카메라 설정에서 '높은 호환성'으로 찍어 보세요.";
-    return;
+    if (img.close) img.close();
+    // 카드에 쓸 작은 그림만 남기고 모서리 찾기용 캔버스는 비운다
+    const k = THUMB / Math.max(it.det.w, it.det.h), t = document.createElement("canvas");
+    t.width = Math.round(it.det.w * k); t.height = Math.round(it.det.h * k);
+    t.getContext("2d").drawImage(it.det.canvas, 0, 0, t.width, t.height);
+    it.thumb = t; it.det.canvas.width = 0; it.det.canvas.height = 0; it.det.canvas = null;
+    const blobs = findBlobs(it.det);
+    for (const q of blobs.length >= 4 ? quadCandidates(blobs) : []) {
+      const start = chooseStart(q, it.det);
+      if (checkQuad(q, start, it.det)) { it.quad = q; it.start = start; break; }
+    }
+    if (!it.quad) {
+      it.error = `네 모서리의 검은 네모를 찾지 못했습니다(찾은 후보 ${blobs.length}개). 네 모서리가 모두 보이게, 그림자 없이 위에서 다시 찍어 주세요.`;
+      it.src = null;
+      return;
+    }
+    rewarp(it);
+    let read = readPageNo(it.warped);
+    if (!read) { it.start = (it.start + 2) % 4; rewarp(it); read = readPageNo(it.warped); if (!read) { it.start = (it.start + 2) % 4; rewarp(it); } }
+    it.src = null; // 원본 크기 사진은 더 쓰지 않으므로 메모리에서 뺀다
+    if (read) { it.page = read.page; it.auto = read.page; it.sure = read.sure; }
+    cutItem(it);
+  } catch (e) {
+    // 어떤 단계에서 멈췄는지 알 수 있도록 원인을 짧게 보여 준다
+    it.src = null; it.warped = null;
+    it.error = `이 사진을 처리하다 멈췄습니다 (${(e && (e.name || e.message)) || "알 수 없는 오류"}). 휴대폰 메모리가 모자랐을 수 있습니다. 사진을 몇 장씩 나눠서 골라 주세요.`;
   }
-  const blobs = findBlobs(it.det);
-  for (const q of blobs.length >= 4 ? quadCandidates(blobs) : []) {
-    const start = chooseStart(q, it.det);
-    if (checkQuad(q, start, it.det)) { it.quad = q; it.start = start; break; }
-  }
-  if (!it.quad) {
-    it.error = `네 모서리의 검은 네모를 찾지 못했습니다(찾은 후보 ${blobs.length}개). 네 모서리가 모두 보이게, 그림자 없이 위에서 다시 찍어 주세요.`;
-    it.src = null;
-    return;
-  }
-  rewarp(it);
-  let read = readPageNo(it.warped);
-  if (!read) { it.start = (it.start + 2) % 4; rewarp(it); read = readPageNo(it.warped); if (!read) { it.start = (it.start + 2) % 4; rewarp(it); } }
-  it.src = null; // 원본 크기 사진은 더 쓰지 않으므로 메모리에서 뺀다
-  if (read) { it.page = read.page; it.auto = read.page; it.sure = read.sure; }
-  cutItem(it);
 }
 
 async function processFiles(files, isSample) {
@@ -597,7 +620,12 @@ $("thr").addEventListener("input", () => {
   showThr(); clearTimeout(thrTimer);
   thrTimer = setTimeout(() => { if (batchSaved) return; items.forEach((it) => { cutItem(it); renderItem(it); }); renderBatch(); }, 150);
 });
-$("file").addEventListener("change", (e) => { const fs = e.target.files; if (fs && fs.length) processFiles(fs, false); e.target.value = ""; });
+$("file").addEventListener("change", (e) => {
+  const fs = e.target.files;
+  if (fs && fs.length) { setStatus(`사진 ${fs.length}장을 받았습니다. 처리를 시작합니다…`); processFiles([...fs], false); }
+  else setStatus("고른 사진이 없습니다. 다시 눌러 사진을 골라 주세요.", "error");
+  e.target.value = "";
+});
 $("sample").addEventListener("click", runSample);
 const showPvSize = () => { $("pv-size-val").textContent = $("pv-size").value + "px"; };
 showPvSize();

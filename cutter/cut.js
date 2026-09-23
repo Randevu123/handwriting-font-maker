@@ -13,8 +13,9 @@ const INSET = 1.6;                  // 칸 테두리선을 피하려고 안쪽�
 
 // ---------- 사진 읽기 ----------
 function toGray(img, maxSide, keepCanvas) {
-  const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-  const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const k = Math.min(1, maxSide / Math.max(iw, ih));
+  const w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const ctx = c.getContext("2d", { willReadFrequently: true });
@@ -22,6 +23,8 @@ function toGray(img, maxSide, keepCanvas) {
   const d = ctx.getImageData(0, 0, w, h).data;
   const g = new Uint8ClampedArray(w * h);
   for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000;
+  // 아이폰은 그림판(캔버스) 메모리 한도가 작아서, 다 쓴 큰 캔버스는 바로 비워 준다
+  if (!keepCanvas) { c.width = 0; c.height = 0; }
   return { g, w, h, canvas: keepCanvas ? c : null };
 }
 
@@ -378,4 +381,11 @@ function readPageNo(page) {
   // 뒤 숫자(전체 장 수)가 맞게 읽혀야 앞 숫자도 믿는다
   const sure = last.d === PAGES && pick === first.d && margin > 0.02;
   return { page: pick, sure };
+}
+
+// 잘린 글자를 PNG 그림 글자로 바꾸고 캔버스는 바로 비운다 (메모리 절약)
+function glyphPng(cell) {
+  const c = glyphCanvas(cell), url = c.toDataURL("image/png");
+  c.width = 0; c.height = 0;
+  return url;
 }
