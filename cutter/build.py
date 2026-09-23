@@ -1,18 +1,21 @@
-"""글자 자르기 화면(index.html)을 만든다.
+"""손글씨 글자 모음 화면(index.html)을 만든다.
 
 실행: python3 cutter/build.py
-app.html에 양식 배치 정보(form/layout.json)와 예시 사진(sample.jpg)을 넣어
+app.html(화면 틀)에 cut.js(자르기 계산), app.js(저장과 화면),
+양식 배치 정보(form/layout.json), 예시 사진(sample.jpg)을 넣어
 인터넷 없이 혼자 열리는 파일 하나로 만든다.
 """
 import base64
 from pathlib import Path
 
 HERE = Path(__file__).parent
-app = (HERE / "app.html").read_text(encoding="utf-8")
+out = (HERE / "app.html").read_text(encoding="utf-8")
+out = out.replace("/*CUT_JS*/", (HERE / "cut.js").read_text(encoding="utf-8"))
+out = out.replace("/*APP_JS*/", (HERE / "app.js").read_text(encoding="utf-8"))
 layout = (HERE.parent / "form" / "layout.json").read_text(encoding="utf-8")
 sample = HERE / "sample.jpg"
 data = ("data:image/jpeg;base64," + base64.b64encode(sample.read_bytes()).decode()) if sample.exists() else ""
-
-out = app.replace("/*LAYOUT*/null", layout).replace('"/*SAMPLE*/"', f'"{data}"')
+out = out.replace("/*LAYOUT*/null", layout).replace('"/*SAMPLE*/"', f'"{data}"')
+assert "/*" + "CUT_JS" not in out and "/*" + "LAYOUT" not in out
 (HERE / "index.html").write_text(out, encoding="utf-8")
 print(f"index.html 생성 ({len(out) // 1024}KB, 예시 사진 {'있음' if data else '없음'})")

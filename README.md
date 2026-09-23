@@ -6,7 +6,8 @@
 ## 진행 단계
 - [x] 1단계: 손글씨 모으기 양식 만들기 (`form/`)
 - [x] 2단계: 양식 사진을 올리면 글자가 한 칸씩 잘려 나오게 하기 (`cutter/`)
-- [ ] 3단계: 모은 글자를 쌓아 두고 빠진 글자 보기
+- [x] 3단계: 모은 글자를 쌓아 두고 빠진 글자 보기 (`cutter/`)
+- [ ] 4단계: 문장을 치면 손글씨로 보이게 하기
 
 ## 1단계 결과물
 - `form/form.pdf`: 바로 인쇄하는 A4 양식 9장 (휴대폰에서도 열림)
@@ -22,6 +23,15 @@
 - `cutter/app.html`: 화면의 원본. 고친 뒤 `python3 cutter/build.py`로 index.html을 다시 만든다
 - `cutter/sample.jpg`: 컴퓨터로 만든 가짜 손글씨 예시 사진
 - `tests/`: 가짜 사진을 만들고(`make_photos.mjs`) 자르기가 맞는지 확인하는(`run_cutter.mjs`) 시험 도구
+
+## 3단계 결과물
+- `cutter/index.html`에 탭 세 개: 모인 글자 / 사진으로 글자 넣기 / 백업
+  - 잘린 글자는 브라우저 안(IndexedDB)에 저장되어 껐다 켜도 남는다. 인터넷으로 보내지 않는다
+  - 모인 글자, 남은 글자, 고를 글자 수와 장별 진행을 보여 준다
+  - 같은 글자를 다시 넣으면 후보로 쌓이고, 쓸 후보를 고르거나 지울 수 있다
+  - 백업 파일(`handwriting-backup-날짜.json`)로 저장하고, 다른 브라우저에서 불러와 합칠 수 있다
+- 화면 코드는 `cutter/app.html`(틀), `cutter/cut.js`(자르기), `cutter/app.js`(저장과 화면)로 나뉘고 `python3 cutter/build.py`가 하나로 합친다
+- `tests/run_collection.mjs`: 두 장 넣기, 껐다 켜기, 후보 고르기, 백업과 복원을 자동으로 확인한다
 
 ## 지키는 것
 - 손글씨 사진(jpg, png, heic)과 `photos/` 폴더는 `.gitignore`로 저장소에 올라가지 않게 막아 두었다
