@@ -328,6 +328,10 @@
         <input id="pv-weight" type="range" min="60" max="160" step="5" value="100">
         <span class="hint">100%는 직접 쓴 글자들의 보통 굵기입니다. 모든 글자를 같은 굵기로 맞춥니다. 받는 글꼴 파일에도 그대로 들어갑니다.</span>
       </label>
+      <label class="field" for="pv-smooth">부드럽게 다듬기: <span id="pv-smooth-val"></span>
+        <input id="pv-smooth" type="range" min="0" max="100" step="10" value="50">
+        <span class="hint">획 가장자리의 들쭉날쭉한 부분과 작은 돌기를 없애고, 윤곽을 매끄러운 곡선으로 만듭니다. 0이면 다듬지 않습니다.</span>
+      </label>
       <div class="sheet-out"><p id="pv-out" aria-live="polite"></p></div>
       <p class="hint"><span class="swatch" aria-hidden="true"></span> 주황색 밑줄 글자는 아직 모으지 않은 글자라서 기본 글꼴로 보입니다.</p>
       <p class="hint" id="pv-ai-legend" hidden><span class="swatch ai" aria-hidden="true"></span> 파란 밑줄 글자는 AI가 만든 글자입니다.</p>

@@ -596,12 +596,13 @@ async function evenTarget() {
   return Math.round(evenBase.value * (+$("pv-weight").value / 100));
 }
 async function placeMany(list, onProgress) {
-  const even = await evenTarget(), key = (g) => g.char + hash(g.png) + "|" + even;
+  const even = await evenTarget(), smooth = +$("pv-smooth").value / 100;
+  const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth;
   const todo = list.filter((g) => !placedCache.has(key(g)));
   // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
   for (let i = 0; i < todo.length; i += 400) {
     const part = todo.slice(i, i + 400);
-    const set = await buildGlyphSet(part, null, even);
+    const set = await buildGlyphSet(part, null, even, smooth);
     const byCh = new Map(set.map((p) => [p.ch, p]));
     for (const g of part) placedCache.set(key(g), byCh.get(g.char) || null);
     if (onProgress) onProgress(Math.min(i + 400, todo.length), todo.length);
@@ -619,7 +620,7 @@ function fontSources(aiFilter) {
 }
 async function ensureFont() {
   const textAI = new Set([...$("pv-text").value].filter((c) => col.ai.has(c)));
-  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${[...textAI].sort().join("")}`;
+  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${[...textAI].sort().join("")}`;
   if (pv.key === key && pv.family) return;
   if (pv.building) { await pv.building; return ensureFont(); }
   pv.building = (async () => {
@@ -828,6 +829,9 @@ const showWeight = () => { $("pv-weight-val").textContent = $("pv-weight").value
 showWeight();
 $("pv-even").addEventListener("change", () => { showWeight(); refreshPreview(); });
 $("pv-weight").addEventListener("input", () => { showWeight(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
+const showSmooth = () => { $("pv-smooth-val").textContent = +$("pv-smooth").value ? $("pv-smooth").value + "%" : "끔"; };
+showSmooth();
+$("pv-smooth").addEventListener("input", () => { showSmooth(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
 $("pv-mark-ai").addEventListener("change", renderPreview);
 $("ai-clear").addEventListener("click", (e) => clearAI(e.currentTarget));
 $("pv-size").addEventListener("input", () => { showPvSize(); renderPreview(); });

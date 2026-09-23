@@ -51,51 +51,58 @@ function strokeWidth({ a, s }) {
   return per ? (2 * area) / per : 0;
 }
 // 정확한 유클리드 거리 변환 (Felzenszwalb): 각 칸에서 가장 가까운 "on" 칸까지 거리
-function distanceTo(on, s) {
-  const INF = 1e12, f = new Float64Array(s), d = new Float64Array(s), v = new Int32Array(s), z = new Float64Array(s + 1);
-  const g = new Float64Array(s * s);
-  for (let i = 0; i < s * s; i++) g[i] = on[i] ? 0 : INF;
-  const pass = (get, set) => {
-    for (let q = 0; q < s; q++) f[q] = get(q);
+function distanceTo(on, S) {
+  const INF = 1e10, g = new Float32Array(S * S), f = new Float32Array(S), d = new Float32Array(S);
+  const v = new Int32Array(S), z = new Float32Array(S + 1);
+  for (let i = 0; i < S * S; i++) g[i] = on[i] ? 0 : INF;
+  const line = (base, stride) => {
+    for (let q = 0; q < S; q++) f[q] = g[base + q * stride];
     let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
-    for (let q = 1; q < s; q++) {
-      let t;
-      while ((t = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])) <= z[k]) k--;
+    for (let q = 1; q < S; q++) {
+      const fq = f[q] + q * q;
+      let t = (fq - (f[v[k]] + v[k] * v[k])) / (2 * (q - v[k]));
+      while (t <= z[k]) { k--; t = (fq - (f[v[k]] + v[k] * v[k])) / (2 * (q - v[k])); }
       k++; v[k] = q; z[k] = t; z[k + 1] = INF;
     }
     k = 0;
-    for (let q = 0; q < s; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + f[v[k]]; }
-    for (let q = 0; q < s; q++) set(q, d[q]);
+    for (let q = 0; q < S; q++) { while (z[k + 1] < q) k++; const dq = q - v[k]; d[q] = dq * dq + f[v[k]]; }
+    for (let q = 0; q < S; q++) g[base + q * stride] = d[q];
   };
-  for (let x = 0; x < s; x++) pass((q) => g[q * s + x], (q, val) => { g[q * s + x] = val; });
-  for (let y = 0; y < s; y++) pass((q) => g[y * s + q], (q, val) => { g[y * s + q] = val; });
-  for (let i = 0; i < s * s; i++) g[i] = Math.sqrt(g[i]);
+  for (let x = 0; x < S; x++) line(x, S);
+  for (let y = 0; y < S; y++) line(y * S, 1);
+  for (let i = 0; i < S * S; i++) g[i] = Math.sqrt(g[i]);
   return g;
 }
 // 획을 r픽셀만큼 양쪽으로 굵게(r>0) 또는 가늘게(r<0) 한다.
-// 1픽셀 단위로는 반 픽셀 차이를 못 맞추므로 K배로 키운 그림에서 다듬고, 키운 그림을 그대로 돌려준다
-const THICK_K = 3;
-function adjustThickness({ a, s }, r) {
-  const K = THICK_K, rk = r * K;
-  const pad = Math.ceil(Math.max(0, rk)) + 2, n = s * K, S = n + pad * 2, inside = new Uint8Array(S * S);
+// 1픽셀 단위로는 반 픽셀 차이를 못 맞추므로 K배로 키운 그림에서 다듬고, 키운 그림을 그대로 돌려준다.
+// 거리 계산은 오래 걸리므로 글자마다 한 번만 하고(prepareThickness), r만 바꿔 여러 번 쓴다(applyThickness)
+const THICK_K = 2, MAX_GROW = 8;
+// grow: 이 글자에서 굵게 할 수 있는 최대 픽셀 (여백을 그만큼만 두어 계산을 줄인다)
+function prepareThickness({ a, s }, grow = MAX_GROW) {
+  const K = THICK_K, pad = Math.ceil(Math.max(0, grow) * K) + 2, n = s * K, S = n + pad * 2, inside = new Uint8Array(S * S);
   for (let y = 0; y < n; y++) {
     const sy = Math.min(s - 1.001, Math.max(0, (y + 0.5) / K - 0.5)), y0 = sy | 0, fy = sy - y0;
     for (let x = 0; x < n; x++) {
       const sx = Math.min(s - 1.001, Math.max(0, (x + 0.5) / K - 0.5)), x0 = sx | 0, fx = sx - x0, i = y0 * s + x0;
-      const v = (a[i] * (1 - fx) + a[i + 1] * fx) * (1 - fy) + (a[i + s] * (1 - fx) + a[i + s + 1] * fx) * fy;
-      inside[(y + pad) * S + x + pad] = v >= 0.5 ? 1 : 0;
+      const val = (a[i] * (1 - fx) + a[i + 1] * fx) * (1 - fy) + (a[i + s] * (1 - fx) + a[i + s + 1] * fx) * fy;
+      inside[(y + pad) * S + x + pad] = val >= 0.5 ? 1 : 0;
     }
   }
-  const out = new Float32Array(S * S);
+  return { inside, S, K, dOut: null, dIn: null };
+}
+function applyThickness(p, r) {
+  const { inside, S, K } = p, rk = r * K, out = new Float32Array(S * S);
   if (rk >= 0) {
-    const d = distanceTo(inside, S); // 잉크까지 거리
-    for (let i = 0; i < S * S; i++) out[i] = Math.min(1, Math.max(0, rk + 0.5 - d[i]));
+    const d = p.dOut || (p.dOut = distanceTo(inside, S)); // 잉크까지 거리
+    for (let i = 0; i < S * S; i++) { const v = rk + 0.5 - d[i]; out[i] = v <= 0 ? 0 : v >= 1 ? 1 : v; }
   } else {
-    const bg = inside.map((v) => 1 - v), d = distanceTo(bg, S); // 바탕까지 거리
-    for (let i = 0; i < S * S; i++) out[i] = inside[i] ? Math.min(1, Math.max(0, d[i] + rk + 0.5)) : 0;
+    if (!p.dIn) { const bg = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) bg[i] = 1 - inside[i]; p.dIn = distanceTo(bg, S); }
+    const d = p.dIn; // 바탕까지 거리
+    for (let i = 0; i < S * S; i++) { if (!inside[i]) continue; const v = d[i] + rk + 0.5; out[i] = v <= 0 ? 0 : v >= 1 ? 1 : v; }
   }
   return { a: out, s: S, k: K };
 }
+function adjustThickness(alpha, r) { return applyThickness(prepareThickness(alpha), r); }
 // 글자 종류별 크기 배율 (placeGlyph와 같은 규칙) — 굵기를 글꼴 단위로 비교할 때 쓴다
 function fitScale(ch, b, dotScale) {
   const bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch);
@@ -191,9 +198,44 @@ function simplify(poly, eps) {
   return a1.slice(0, -1).concat(a2.slice(0, -1));
 }
 
+// ---------- 부드럽게 다듬기 ----------
+// 1) 잉크 그림을 살짝 흐리게 해 들쭉날쭉한 가장자리와 작은 돌기를 없앤다 (가우스 흐림, 가로·세로 따로)
+function blurAlpha({ a, s, k }, sigma) {
+  if (sigma < 0.3) return { a, s, k };
+  // 같은 폭의 상자 흐림을 세 번 하면 가우스 흐림과 거의 같다 (흐림 정도와 상관없이 빠르다)
+  const r = Math.max(1, Math.round(Math.sqrt((4 * sigma * sigma) / 3 + 0.25) - 0.5)), w = 2 * r + 1;
+  let cur = Float32Array.from(a), tmp = new Float32Array(s * s);
+  const pass = (src, dst, stride, step) => {
+    for (let l = 0; l < s; l++) {
+      const base = l * stride;
+      let acc = 0;
+      for (let i = -r; i <= r; i++) acc += src[base + Math.min(s - 1, Math.max(0, i)) * step];
+      for (let i = 0; i < s; i++) {
+        dst[base + i * step] = acc / w;
+        acc += src[base + Math.min(s - 1, i + r + 1) * step] - src[base + Math.max(0, i - r) * step];
+      }
+    }
+  };
+  for (let t = 0; t < 3; t++) { pass(cur, tmp, s, 1); pass(tmp, cur, 1, s); }
+  return { a: cur, s, k };
+}
+// 2) 윤곽선의 오르내림을 고르게 한다 (토빈 방식: 당기고 밀기를 번갈아 해서 글자가 쪼그라들지 않는다)
+function smoothLoop(loop, iters) {
+  let p = loop;
+  const step = (pts, f) => pts.map((q, i) => {
+    const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+    return [q[0] + f * ((a[0] + b[0]) / 2 - q[0]), q[1] + f * ((a[1] + b[1]) / 2 - q[1])];
+  });
+  for (let t = 0; t < iters; t++) p = step(step(p, 0.5), -0.53);
+  return p;
+}
+
 // ---------- 가지런히 맞추기 ----------
 // 글자 하나를 글꼴 좌표(위쪽이 +)의 윤곽선과 폭으로 바꾼다
-function placeGlyph(ch, alpha, dotScale) {
+// smooth: 0(그대로) ~ 1(가장 부드럽게). 0보다 크면 윤곽선을 곡선으로 저장한다 (3단계)
+function placeGlyph(ch, alpha, dotScale, smooth = 0) {
+  // 흐림은 획 굵기의 30%를 넘지 않게 한다 (더 흐리면 가는 획이 끊어진다)
+  if (smooth > 0) alpha = blurAlpha(alpha, Math.min(smooth * 0.9 * (alpha.k || 1), strokeWidth(alpha) * 0.3));
   const b = inkBounds(alpha);
   if (!b) return null;
   const bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch);
@@ -219,15 +261,16 @@ function placeGlyph(ch, alpha, dotScale) {
   const k = alpha.k || 1; // 굵기를 맞추느라 키운 그림이면 그만큼 기준도 키운다
   const loops = traceContours(alpha)
     .filter((l) => Math.abs(area(l)) > 4 * k * k)
-    .map((l) => simplify(l, 0.45 * k).map(([x, y]) => [Math.round((x - b.x0) * s + ox), Math.round(oy - (y - b.y0) * s)]))
+    .map((l) => (smooth > 0 ? smoothLoop(l, Math.round(1 + smooth * 5)) : l))
+    .map((l) => simplify(l, 0.45 * k * (1 + 0.6 * smooth)).map(([x, y]) => [Math.round((x - b.x0) * s + ox), Math.round(oy - (y - b.y0) * s)]))
     .map((l) => l.filter((p, i) => { const q = l[(i + l.length - 1) % l.length]; return p[0] !== q[0] || p[1] !== q[1]; }))
     .filter((l) => l.length >= 3);
-  return { ch, adv, loops, scale: s };
+  return { ch, adv, loops, scale: s, curve: smooth > 0 };
 }
 
 // 모인 글자 전체를 맞춘다. glyphs: [{char, png}]
 // even: 획 굵기를 글꼴 단위 even(예: 60)으로 고르게 맞춘다. 0이면 그대로 둔다
-async function buildGlyphSet(glyphs, onProgress, even = 0) {
+async function buildGlyphSet(glyphs, onProgress, even = 0, smooth = 0) {
   const alphas = [];
   for (let i = 0; i < glyphs.length; i++) {
     let alpha = await glyphAlpha(glyphs[i].png);
@@ -235,13 +278,17 @@ async function buildGlyphSet(glyphs, onProgress, even = 0) {
     if (b && kindOf(glyphs[i].char) !== "dot") {
       // 지금 굵기(픽셀)와 원하는 굵기(글꼴 단위 → 이 글자 배율로 픽셀)의 차이의 반만큼 양쪽으로
       // 굵기 재는 방법이 정확하지 않아서, 한 번 맞춘 뒤 다시 재어 남은 차이만큼 한 번 더 고친다
-      const ch = glyphs[i].char, sc = fitScale(ch, b, 1), w = strokeWidth(alpha), lim = (r) => Math.max(-w * 0.45, Math.min(8, r));
-      let r = lim((even / sc - w) / 2), adj = adjustThickness(alpha, r);
+      // 두 번째로 고칠 때는 첫 값에서 ±1.5픽셀 안에서만 움직인다 (그만큼만 여백을 두어 빠르게)
+      const ch = glyphs[i].char, sc = fitScale(ch, b, 1), w = strokeWidth(alpha);
+      const r1 = Math.max(-w * 0.45, Math.min(MAX_GROW, (even / sc - w) / 2));
+      const lim = (r) => Math.max(-w * 0.45, Math.min(r1 + 1.5, MAX_GROW, r));
+      const prep = prepareThickness(alpha, r1 + 1.5);
+      let r = r1, adj = applyThickness(prep, r);
       const b2 = inkBounds(adj);
       if (b2) {
         const now = strokeWidth(adj) * fitScale(ch, b2, 1); // 글꼴 단위
         r = lim(r + (even - now) / sc / 2);
-        adj = adjustThickness(alpha, r);
+        adj = applyThickness(prep, r);
       }
       alpha = adj;
     }
@@ -251,7 +298,7 @@ async function buildGlyphSet(glyphs, onProgress, even = 0) {
   // 마침표·쉼표는 크기를 늘리면 안 되므로, 한글 글자들의 보통 배율을 그대로 쓴다
   const hs = alphas.filter((x) => kindOf(x.ch) === "hangul").map((x) => { const b = inkBounds(x.alpha); return b ? FIT.hangul.size / Math.max(b.x1 - b.x0, b.y1 - b.y0) : null; }).filter(Boolean).sort((p, q) => p - q);
   const dotScale = hs.length ? hs[hs.length >> 1] : 5;
-  return alphas.map((x) => placeGlyph(x.ch, x.alpha, dotScale)).filter(Boolean);
+  return alphas.map((x) => placeGlyph(x.ch, x.alpha, dotScale, smooth)).filter(Boolean);
 }
 
 // ---------- TTF 파일 쓰기 ----------
@@ -299,7 +346,8 @@ function buildTTF(set, name) {
     let n = 0;
     for (const l of loops) { n += l.length; glyf.u16(n - 1); }
     glyf.u16(0); // 힌트 명령 없음
-    for (let i = 0; i < n; i++) glyf.u8(1); // 모두 곡선 위의 점
+    // 부드럽게 다듬은 글자는 모든 점을 곡선 밖 조절점으로: 선이 이웃한 두 점의 가운데를 지나는 매끄러운 2차 곡선이 된다
+    for (let i = 0; i < n; i++) glyf.u8(g.curve ? 0 : 1);
     let px = 0, py = 0;
     for (const l of loops) for (const [x] of l) { glyf.i16(x - px); px = x; }
     for (const l of loops) for (const [, y] of l) { glyf.i16(y - py); py = y; }
