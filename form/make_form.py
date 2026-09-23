@@ -9,7 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 
 # ---- 들어갈 글자 ----------------------------------------------------------
-# 한글: 일상 문장 30개와 윤동주 「서시」가 모두 써지도록 고른 266자 (가나다 순)
+# 한글: 일상 문장 30개와 윤동주 「서시」가 모두 써지도록 고른 266자 + AI용 14자 (가나다 순)
 HANGUL = (
     "가각간갈감강같개거걱건걸것게겠겨결경계고공과관괜괴교구국그글금기길"
     "까께꼭꿈꿔끄끝"
@@ -29,6 +29,9 @@ HANGUL = (
     "크큰테팅파피"
     "하학한할함합항해했행형호화회후히힘"
 )
+# AI로 나머지 글자를 만들 때 필요한 글자 조각(ㅒ ㅞ ㅠ와 겹받침 등)을 채우는 14자
+HANGUL_AI = "얘웬유밖몫앉읽삶넓곬핥읊싫엌"
+HANGUL = "".join(sorted(set(HANGUL + HANGUL_AI)))
 CONSONANTS = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"  # ㅋㅋ, ㅎㅎ, ㅇㅇ 같은 표현용
 DIGITS = "0123456789"
 PUNCT = ".,?!"
@@ -59,6 +62,10 @@ PER_PAGE = COLS * ROWS
 
 def check():
     assert len(CHARS) == len(set(CHARS)), "겹치는 글자가 있음"
+    # 초성 19 · 중성 21 · 종성 27(받침 없음 제외)이 한 번 이상 나와야 AI가 모든 한글을 만들 수 있다
+    codes = [ord(c) - 0xAC00 for c in HANGUL]
+    assert len({c // 588 for c in codes}) == 19 and len({c // 28 % 21 for c in codes}) == 21 \
+        and len({c % 28 for c in codes}) == 28, "빠진 한글 조각이 있음"
     missing = {c for c in POEM if c.strip() and c not in CHARS}
     assert not missing, f"서시에 필요한 글자가 빠짐: {missing}"
 

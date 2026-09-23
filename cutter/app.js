@@ -36,17 +36,22 @@ async function tx(stores, mode, fn) {
 const all = (store) => new Promise((res, rej) => { const r = store.getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
 // 모음 전체를 읽어 글자별로 묶는다
-let col = { byChar: new Map(), picks: new Map() }, colVersion = 0;
+// byChar: 직접 쓴 글자(후보 목록), ai: AI가 만든 글자(글자마다 하나)
+let col = { byChar: new Map(), picks: new Map(), ai: new Map() }, colVersion = 0;
 async function loadCollection() {
   let glyphs = [], picks = [];
   await tx(["glyphs", "picks"], "readonly", (g, p) => {
     all(g).then((v) => (glyphs = v));
     all(p).then((v) => (picks = v));
   });
-  const byChar = new Map();
-  for (const gl of glyphs) { if (!byChar.has(gl.char)) byChar.set(gl.char, []); byChar.get(gl.char).push(gl); }
+  const byChar = new Map(), ai = new Map();
+  for (const gl of glyphs) {
+    if (gl.ai) { ai.set(gl.char, gl); continue; }
+    if (!byChar.has(gl.char)) byChar.set(gl.char, []);
+    byChar.get(gl.char).push(gl);
+  }
   for (const list of byChar.values()) list.sort((a, b) => a.addedAt - b.addedAt);
-  col = { byChar, picks: new Map(picks.map((p) => [p.char, p.id])) };
+  col = { byChar, picks: new Map(picks.map((p) => [p.char, p.id])), ai };
   colVersion++;
   return col;
 }
@@ -95,6 +100,7 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^=
 function buildBackup() {
   const glyphs = [];
   for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id });
+  for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true });
   return { format: BACKUP_FORMAT, version: 1, createdAt: new Date().toISOString(), totalChars: CHARS.length, glyphs };
 }
 
@@ -134,10 +140,24 @@ async function loadBackup(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { return backupMsg("이 파일은 읽을 수 없습니다. 이 화면에서 만든 백업 파일(.json)을 골라 주세요.", "error"); }
   if (!data || data.format !== BACKUP_FORMAT || !Array.isArray(data.glyphs)) return backupMsg("손글씨 백업 파일이 아닙니다. 이름이 'handwriting-backup-'으로 시작하는 파일을 골라 주세요.", "error");
+  // AI가 만든 글자: 한글 완성형이면 받고, 같은 글자의 예전 AI 글자는 바꾼다
+  const isHangul = (c) => typeof c === "string" && c.length === 1 && c >= "가" && c <= "힣";
+  const aiNew = data.glyphs.filter((g) => g.ai && isHangul(g.char) && typeof g.png === "string" && g.png.startsWith("data:image/png"));
+  if (aiNew.length) {
+    backupMsg(`AI가 만든 글자 ${aiNew.length}자를 넣는 중입니다…`);
+    await tx("glyphs", "readwrite", (g) => {
+      for (const it of aiNew) {
+        const old = col.ai.get(it.char);
+        if (old) g.delete(old.id);
+        g.add({ char: it.char, png: it.png, page: 0, addedAt: it.addedAt || Date.now(), ai: true });
+      }
+    });
+    await loadCollection();
+  }
   const have = new Set();
   for (const [ch, list] of col.byChar) for (const g of list) have.add(ch + ":" + hash(g.png));
-  const fresh = data.glyphs.filter((g) => CHARS.includes(g.char) && typeof g.png === "string" && g.png.startsWith("data:image/png") && !have.has(g.char + ":" + hash(g.png)));
-  const skipped = data.glyphs.length - fresh.length;
+  const fresh = data.glyphs.filter((g) => !g.ai && CHARS.includes(g.char) && typeof g.png === "string" && g.png.startsWith("data:image/png") && !have.has(g.char + ":" + hash(g.png)));
+  const skipped = data.glyphs.length - aiNew.length - fresh.length;
   if (fresh.length) {
     const before = new Set(col.byChar.keys());
     const ids = [];
@@ -155,7 +175,7 @@ async function loadBackup(file) {
     });
     await loadCollection();
   }
-  backupMsg(`백업에서 글자 ${fresh.length}개를 불러왔습니다.${skipped ? ` ${skipped}개는 이미 있던 것과 같아서 건너뛰었습니다.` : ""}`, "ok");
+  backupMsg(`백업에서 글자 ${fresh.length}개를 불러왔습니다.${aiNew.length ? ` AI가 만든 글자 ${aiNew.length}자도 넣었습니다.` : ""}${skipped ? ` ${skipped}개는 이미 있던 것과 같아서 건너뛰었습니다.` : ""}`, "ok");
   renderAll();
 }
 
@@ -190,6 +210,8 @@ function renderStatus() {
   $("choice-box").hidden = !choice;
   $("bar").style.width = (got / CHARS.length) * 100 + "%";
   $("bar-label").textContent = `${CHARS.length}자 중 ${got}자 (${Math.floor((got / CHARS.length) * 100)}%)`;
+  $("ai-line").hidden = !col.ai.size;
+  $("ai-count").textContent = col.ai.size.toLocaleString("ko-KR");
   // 장별 진행: 다음에 어느 장을 찍으면 좋은지 보인다
   const pages = $("pages");
   pages.replaceChildren();
@@ -560,77 +582,114 @@ function runSample() { processFiles([dataUrlToBlob(SAMPLE)], true); }
 
 // ================= 미리보기와 글꼴 받기 (4단계) =================
 // 모인 글자(고른 후보)로 글꼴을 만들어 미리보기에 그대로 쓴다. 받는 파일과 모양이 같다.
-const pv = { version: -1, building: null, family: null, chars: new Set(), bytes: null, faceNo: 0 };
+const pv = { key: "", building: null, family: null, chars: new Set(), aiChars: new Set(), faceNo: 0 };
+// 글자 윤곽선 계산은 오래 걸리므로 글자 그림별로 기억해 둔다
+const placedCache = new Map();
+async function placeMany(list, onProgress) {
+  const todo = list.filter((g) => !placedCache.has(g.char + hash(g.png)));
+  for (let i = 0; i < todo.length; i += 200) {
+    const part = todo.slice(i, i + 200);
+    const set = await buildGlyphSet(part);
+    const byCh = new Map(set.map((p) => [p.ch, p]));
+    for (const g of part) placedCache.set(g.char + hash(g.png), byCh.get(g.char) || null);
+    if (onProgress) onProgress(Math.min(i + 200, todo.length), todo.length);
+  }
+  return list.map((g) => placedCache.get(g.char + hash(g.png))).filter(Boolean);
+}
+const useAI = () => col.ai.size > 0 && $("pv-use-ai").checked;
+// 글꼴에 넣을 글자: 직접 쓴 글자(고른 후보), 없으면 AI 글자
+function fontSources(aiFilter) {
+  const list = CHARS.filter((c) => col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
+  const own = new Set(list.map((g) => g.char));
+  const ai = [];
+  if (useAI()) for (const [c, g] of col.ai) if (!own.has(c) && (!aiFilter || aiFilter.has(c))) ai.push({ char: c, png: g.png });
+  return { list: list.concat(ai), aiChars: new Set(ai.map((g) => g.char)) };
+}
 async function ensureFont() {
-  if (pv.version === colVersion && pv.family) return;
-  if (pv.building) return pv.building;
-  const want = colVersion;
+  const textAI = new Set([...$("pv-text").value].filter((c) => col.ai.has(c)));
+  const key = `${colVersion}|${useAI()}|${[...textAI].sort().join("")}`;
+  if (pv.key === key && pv.family) return;
+  if (pv.building) { await pv.building; return ensureFont(); }
   pv.building = (async () => {
-    const glyphs = CHARS.filter((c) => col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
-    if (!glyphs.length) { pv.family = null; pv.chars = new Set(); pv.bytes = null; pv.version = want; return; }
-    $("pv-status").textContent = `글꼴을 만드는 중입니다… (${glyphs.length}자)`;
-    const set = await buildGlyphSet(glyphs, (i, n) => { $("pv-status").textContent = `글꼴을 만드는 중입니다… (${i}/${n})`; });
+    const { list, aiChars } = fontSources(textAI);
+    if (!list.length) { Object.assign(pv, { family: null, chars: new Set(), aiChars: new Set(), key }); return; }
+    const fresh = list.filter((g) => !placedCache.has(g.char + hash(g.png))).length;
+    if (fresh > 20) $("pv-status").textContent = `글꼴을 만드는 중입니다… (${fresh}자)`;
+    const set = await placeMany(list, (i, n) => { if (n > 20) $("pv-status").textContent = `글꼴을 만드는 중입니다… (${i}/${n})`; });
     const bytes = buildTTF(set, "Preview");
     const family = `HandPreview${++pv.faceNo}`;
     const face = new FontFace(family, bytes.buffer.slice(0));
     await face.load();
     document.fonts.add(face);
-    Object.assign(pv, { family, chars: new Set(set.map((g) => g.ch)), set, version: want });
-    $("pv-status").textContent = `글꼴에 들어간 글자: ${set.length}자`;
+    Object.assign(pv, { family, chars: new Set(set.map((g) => g.ch)), aiChars, key });
+    const own = set.length - aiChars.size;
+    $("pv-status").textContent = `직접 쓴 글자 ${own}자${col.ai.size ? ` · AI가 만든 글자 ${col.ai.size}자 있음${useAI() ? "" : " (쓰지 않음)"}` : ""}`;
   })();
   try { await pv.building; }
   catch { $("pv-status").textContent = "글꼴을 만들지 못했습니다. 글자 몇 개를 지우고 다시 해 보시거나, 이 문제를 알려 주세요."; }
   finally { pv.building = null; }
 }
 function renderPreview() {
-  const text = $("pv-text").value, out = $("pv-out");
+  const text = $("pv-text").value, out = $("pv-out"), markAI = $("pv-mark-ai").checked;
   out.style.fontSize = $("pv-size").value + "px";
   out.style.fontFamily = pv.family ? `"${pv.family}", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif` : "";
   out.replaceChildren();
-  const missing = [];
+  const missing = [], aiUsed = [];
   let run = "";
   const flush = () => { if (run) { out.append(document.createTextNode(run)); run = ""; } };
   for (const ch of text) {
-    if (/\s/.test(ch) || pv.chars.has(ch)) { run += ch; continue; }
+    const isAI = pv.aiChars.has(ch);
+    if (/\s/.test(ch) || (pv.chars.has(ch) && !(isAI && markAI))) { run += ch; if (isAI && !aiUsed.includes(ch)) aiUsed.push(ch); continue; }
     flush();
-    const sp = document.createElement("span"); sp.className = "missing"; sp.textContent = ch;
+    const sp = document.createElement("span"); sp.textContent = ch;
+    if (pv.chars.has(ch)) { sp.className = "ai"; if (!aiUsed.includes(ch)) aiUsed.push(ch); }
+    else { sp.className = "missing"; if (!missing.includes(ch)) missing.push(ch); }
     out.append(sp);
-    if (!missing.includes(ch)) missing.push(ch);
   }
   flush();
-  $("pv-missing").textContent = missing.length ? `이 문장에서 아직 없는 글자 ${missing.length}자: ${missing.join(" ")}` : text.trim() ? "이 문장의 글자가 모두 모였습니다." : "";
+  const parts = [];
+  if (missing.length) parts.push(`아직 없는 글자 ${missing.length}자: ${missing.join(" ")}`);
+  if (aiUsed.length) parts.push(`AI가 만든 글자 ${aiUsed.length}자: ${aiUsed.join(" ")}`);
+  $("pv-missing").textContent = parts.length ? parts.join(" · ") : text.trim() ? "이 문장의 글자는 모두 직접 쓴 글씨입니다." : "";
+  $("pv-ai-legend").hidden = !col.ai.size;
+  $("pv-ai-box").hidden = !col.ai.size;
   document.body.dataset.pvMissing = missing.join("");
+  document.body.dataset.pvAi = aiUsed.join("");
 }
+let pvTimer = 0;
 async function refreshPreview() {
   renderPreview();
   await ensureFont();
   renderPreview();
   document.body.dataset.pvReady = String(colVersion);
 }
+function schedulePreview() { renderPreview(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 250); }
 async function downloadFont() {
   const msg = $("pv-dl-msg"), say = (t, k) => { msg.textContent = t; msg.dataset.kind = k || ""; };
-  await ensureFont();
-  if (!pv.set || !pv.set.length) return say("아직 모인 글자가 없어서 글꼴을 만들 수 없습니다.", "error");
-  const name = $("pv-name").value.trim() || "우리 손글씨";
-  const bytes = buildTTF(pv.set, name);
-  const d = new Date(), pad = (n) => String(n).padStart(2, "0");
-  const filename = `handwriting-font-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.ttf`;
-  const downloads = await getDownloads();
+  const { list, aiChars } = fontSources(null);
+  if (!list.length) return say("아직 모인 글자가 없어서 글꼴을 만들 수 없습니다.", "error");
+  $("pv-download").disabled = true;
   try {
-    if (downloads) await downloads.save({ filename, data: new Blob([bytes], { type: "font/ttf" }) });
-    else {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([bytes], { type: "font/ttf" }));
-      a.download = filename; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    }
-    say(`"${filename}" (${pv.set.length}자, ${Math.round(bytes.length / 1024)}KB)를 저장했습니다. 글꼴 이름은 "${name}"입니다.`, "ok");
+    const set = await placeMany(list, (i, n) => { if (n > 50) say(`글꼴을 만드는 중입니다… ${i}/${n}자`); });
+    const name = $("pv-name").value.trim() || "우리 손글씨";
+    const bytes = buildTTF(set, name);
+    const filename = `handwriting-font-${today()}.ttf`;
+    await saveFile(filename, bytes, "font/ttf");
+    say(`"${filename}" (${set.length}자${aiChars.size ? `, 그중 AI가 만든 글자 ${aiChars.size}자` : ""}, ${Math.round(bytes.length / 1024)}KB)를 저장했습니다. 글꼴 이름은 "${name}"입니다.`, "ok");
   } catch (e) {
     const code = e && e.code;
     if (code === "declined") say("저장을 취소했습니다.");
     else if (code === "rate_limited") say("이미 저장 확인 창이 열려 있습니다. 그 창에서 먼저 골라 주세요.");
     else say("이 화면에서는 파일을 저장할 수 없습니다. 컴퓨터 브라우저에서 index.html 파일을 열어 받아 주세요.", "error");
-  }
+  } finally { $("pv-download").disabled = false; }
+}
+async function clearAI(btn) {
+  if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "정말 지울까요? 한 번 더 누르기"; return; }
+  btn.dataset.armed = ""; btn.textContent = "AI 글자 모두 지우기";
+  const ids = [...col.ai.values()].map((g) => g.id);
+  await tx("glyphs", "readwrite", (g) => { for (const id of ids) g.delete(id); });
+  await loadCollection();
+  renderAll();
 }
 
 // ================= 다시 쓸 글자와 종이 받기 =================
@@ -752,7 +811,10 @@ $("file").addEventListener("change", (e) => {
 $("sample").addEventListener("click", runSample);
 const showPvSize = () => { $("pv-size-val").textContent = $("pv-size").value + "px"; };
 showPvSize();
-$("pv-text").addEventListener("input", renderPreview);
+$("pv-text").addEventListener("input", schedulePreview);
+$("pv-use-ai").addEventListener("change", refreshPreview);
+$("pv-mark-ai").addEventListener("change", renderPreview);
+$("ai-clear").addEventListener("click", (e) => clearAI(e.currentTarget));
 $("pv-size").addEventListener("input", () => { showPvSize(); renderPreview(); });
 $("pv-download").addEventListener("click", downloadFont);
 $("rw-download").addEventListener("click", () => downloadSheet("rewrite"));

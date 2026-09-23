@@ -35,7 +35,8 @@ await page.click("#tab-preview");
 await page.waitForFunction(() => document.body.dataset.pvReady, null, { timeout: 60000 });
 const buildMs = Date.now() - t0;
 const status = await page.$eval("#pv-status", (e) => e.textContent);
-check(/290자/.test(status), `글꼴 만들기: ${status} (${buildMs}ms)`);
+const N = [...JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8")).chars].length;
+check(new RegExp(`직접 쓴 글자 ${N - 4}자`).test(status), `글꼴 만들기: ${status} (${buildMs}ms)`);
 // 시험 사진에서 '2' 칸은 일부러 비워 두었으므로 '2'만 빠져 있어야 한다
 check(await page.evaluate(() => document.body.dataset.pvMissing) === "2", "'오늘 날씨가 참 좋다 2026': 일부러 비운 '2'만 기본 글꼴, 나머지는 손글씨");
 const usesFont = await page.evaluate(() => { const f = getComputedStyle(document.getElementById("pv-out")).fontFamily; return /HandPreview/.test(f) && [...document.fonts].some((x) => /HandPreview/.test(x.family) && x.status === "loaded"); });

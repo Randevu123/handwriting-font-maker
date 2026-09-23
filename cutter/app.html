@@ -172,6 +172,12 @@
   .ed-size { min-width: 140px; flex: 1; }
   #rw-msg[data-kind="ok"], #blank-msg[data-kind="ok"] { color: var(--ok); font-weight: 600; }
   #rw-msg[data-kind="error"], #blank-msg[data-kind="error"] { color: var(--mark); font-weight: 600; }
+
+  /* ---- AI 글자 ---- */
+  #pv-out .ai { text-decoration: underline dashed #2f6fd0; text-underline-offset: 0.15em; }
+  .swatch.ai { border-bottom: 3px dashed #2f6fd0; }
+  .check { display: inline-flex; gap: 6px; align-items: center; font-size: 15px; }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
 </style>
 
 <main>
@@ -204,6 +210,8 @@
       </div>
       <div class="track" aria-hidden="true"><div id="bar"></div></div>
       <p id="bar-label"></p>
+      <p class="hint" id="ai-line" hidden>AI가 만든 글자 <b id="ai-count">0</b>자도 있습니다. 직접 쓴 글자가 없는 자리에만 쓰입니다.
+        <button class="btn small quiet" id="ai-clear" type="button">AI 글자 모두 지우기</button></p>
       <ul class="pages" id="pages" aria-label="장별 모인 글자"></ul>
       <div class="notice" id="choice-box" hidden style="margin-top:14px">
         <span>같은 글자를 두 번 이상 모은 것이 있습니다. 어느 글씨를 쓸지 골라 주세요.</span>
@@ -315,6 +323,11 @@
       </label>
       <div class="sheet-out"><p id="pv-out" aria-live="polite"></p></div>
       <p class="hint"><span class="swatch" aria-hidden="true"></span> 주황색 밑줄 글자는 아직 모으지 않은 글자라서 기본 글꼴로 보입니다.</p>
+      <p class="hint" id="pv-ai-legend" hidden><span class="swatch ai" aria-hidden="true"></span> 파란 밑줄 글자는 AI가 만든 글자입니다.</p>
+      <div class="row" id="pv-ai-box" hidden>
+        <label class="check" for="pv-use-ai"><input id="pv-use-ai" type="checkbox" checked> AI가 만든 글자도 쓰기 (미리보기와 글꼴 파일)</label>
+        <label class="check" for="pv-mark-ai"><input id="pv-mark-ai" type="checkbox" checked> AI 글자에 파란 밑줄</label>
+      </div>
       <p id="pv-missing" class="hint"></p>
       <p id="pv-status" class="hint" role="status"></p>
     </section>
