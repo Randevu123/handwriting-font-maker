@@ -1,0 +1,95 @@
+{
+  "name": "jachwi",
+  "productName": "자취",
+  "version": "1.0.0",
+  "description": "손글씨로 나만의 글꼴을 만드는 프로그램",
+  "private": true,
+  "main": "main.js",
+  "author": "자취",
+  "scripts": {
+    "prepare-app": "node prepare.mjs",
+    "start": "node prepare.mjs && electron .",
+    "dist:win": "node prepare.mjs && electron-builder --win --publish never",
+    "dist:mac": "node prepare.mjs && electron-builder --mac --publish never",
+    "dist:linux": "node prepare.mjs && electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "44.4.5",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "kr.jachwi.fontmaker",
+    "productName": "자취",
+    "copyright": "자취 · DM-Font(NAVER Corp., MIT) · ONNX Runtime Web(Microsoft, MIT) · 나눔손글씨 붓(OFL 1.1)",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "build/icon.png",
+      "app/**"
+    ],
+    "asarUnpack": [
+      "app/handwriting-ai-model.bin"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "자취",
+      "artifactName": "Jachwi-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Jachwi-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "Jachwi-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Graphics",
+      "artifactName": "Jachwi-${version}.${ext}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Randevu123/handwriting-font-maker.git"
+  }
+}

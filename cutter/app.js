@@ -273,7 +273,7 @@ function renderStatus() {
   }
   if (!grid.children.length) {
     const p = document.createElement("p"); p.className = "hint";
-    p.textContent = filter === "choice" ? "고를 글자가 없습니다." : filter === "got" ? "아직 모인 글자가 없습니다. '사진으로 글자 넣기'에서 시작하세요." : "빠진 글자가 없습니다. 모두 모였습니다!";
+    p.textContent = filter === "choice" ? "고를 글자가 없습니다." : filter === "got" ? "아직 모인 글자가 없습니다. '사진 넣기'에서 시작하세요." : "빠진 글자가 없습니다. 모두 모였습니다!";
     grid.append(p);
   }
 }
@@ -497,7 +497,7 @@ function renderBatch() {
   if (twice.length) msgs.push(`${twice.join(", ")}이 두 번 이상 있습니다. 같은 글자는 후보로 쌓입니다.`);
   const dup = ready.reduce((a, it) => a + keptCuts(it).filter((c) => col.byChar.has(c.char)).length, 0);
   if (outN) msgs.push(`뺀 글자 ${outN}자는 넣지 않고 '다시 쓸 글자'에 담습니다.`);
-  if (dup) msgs.push(`이미 모인 글자 ${dup}개는 후보로 추가되고, '모인 글자'에서 어느 쪽을 쓸지 고를 수 있습니다.`);
+  if (dup) msgs.push(`이미 모인 글자 ${dup}개는 후보로 추가되고, '글자 다듬기'에서 어느 쪽을 쓸지 고를 수 있습니다.`);
   if (batchSaved) { btn.disabled = true; btn.textContent = "모음에 넣었습니다"; return; }
   btn.disabled = !glyphs && !outN;
   btn.textContent = glyphs ? `사진 ${ready.length}장의 글자 ${glyphs}개를 모음에 넣기` : outN ? "뺀 글자만 '다시 쓸 글자'에 담기" : "넣을 글자가 없습니다";
@@ -519,7 +519,7 @@ async function saveBatch() {
     batchSaved = true;
     await askPersist();
     renderAll();
-    $("save-note").textContent = `${list.length}개를 넣었습니다.${dup ? ` 그중 ${dup}자는 이미 있던 글자라 '고를 글자'에 표시했습니다.` : ""}${outChars.length ? ` 뺀 ${outChars.length}자는 '다시 쓸 글자'에 담았습니다.` : ""} '모인 글자' 탭에서 확인할 수 있습니다.`;
+    $("save-note").textContent = `${list.length}개를 넣었습니다.${dup ? ` 그중 ${dup}자는 이미 있던 글자라 '고를 글자'에 표시했습니다.` : ""}${outChars.length ? ` 뺀 ${outChars.length}자는 '다시 쓸 글자'에 담았습니다.` : ""} '글자 다듬기'에서 확인할 수 있습니다.`;
     $("save-note").dataset.kind = "ok";
   } catch {
     $("save-cuts").disabled = false;
@@ -883,7 +883,7 @@ async function startAI() {
   renderAll();
   if (err) { aiMsg(`AI 글자를 만들지 못했습니다: ${err.message}. 컴퓨터의 크롬이나 엣지에서 다시 해 보세요.`, "error"); document.body.dataset.aiState = "error"; return; }
   aiMsg(res.stopped ? `멈췄습니다. 그때까지 만든 ${res.made.toLocaleString("ko-KR")}자는 저장했습니다.`
-    : `AI 글자 ${res.made.toLocaleString("ko-KR")}자를 만들었습니다. '미리보기·글꼴 받기'에서 파란 밑줄로 확인할 수 있습니다.`, "ok");
+    : `AI 글자 ${res.made.toLocaleString("ko-KR")}자를 만들었습니다. '글꼴 만들기'에서 파란 밑줄로 확인할 수 있습니다.`, "ok");
   document.body.dataset.aiState = res.stopped ? "stopped" : "done";
 }
 
@@ -916,7 +916,7 @@ async function downloadSheet(kind) {
   }
   try {
     await saveFile(filename, sheetDocument(L, active, title), "text/html");
-    say(`"${filename}"을 저장했습니다. 이 파일을 열어 A4, 배율 100%로 인쇄해 주세요. 찍은 사진은 '사진으로 글자 넣기'에 그대로 넣으면 됩니다.`, "ok");
+    say(`"${filename}"을 저장했습니다. 이 파일을 열어 A4, 배율 100%로 인쇄해 주세요. 찍은 사진은 '사진 넣기'에 그대로 넣으면 됩니다.`, "ok");
   } catch (e) {
     say(e && e.code === "declined" ? "저장을 취소했습니다." : "이 화면에서는 파일을 저장할 수 없습니다. 컴퓨터 브라우저에서 index.html 파일을 열어 받아 주세요.", e && e.code === "declined" ? "" : "error");
   }
