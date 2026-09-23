@@ -5,7 +5,8 @@ import path from "path";
 import { createRequire } from "module";
 const here = path.dirname(new URL(import.meta.url).pathname);
 const L = JSON.parse(fs.readFileSync(path.join(here, "layout.json"), "utf-8"));
-const code = fs.readFileSync(path.join(here, "sheet.js"), "utf-8");
+// 로고(logo/logo.js)를 먼저 읽어야 sheet.js가 머리글에 그린다
+const code = fs.readFileSync(path.join(here, "logo", "logo.js"), "utf-8") + "\n" + fs.readFileSync(path.join(here, "sheet.js"), "utf-8");
 const sheetDocument = new Function("L", "active", "title", code + "\nreturn sheetDocument(L, active, title);");
 fs.writeFileSync(path.join(here, "form.html"), sheetDocument(L, null, "손글씨 모으기 양식"));
 console.log("form.html 생성");

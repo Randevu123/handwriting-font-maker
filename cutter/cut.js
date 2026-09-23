@@ -173,7 +173,8 @@ function titleDarkness(map, img) {
     const [u, v] = map(x, y); sum += sample(img, u, v); n++;
   }
   let paper = 0, m = 0;
-  for (let y = 18; y <= 27; y += 1) for (let x = 110; x <= 160; x += 1) { const [u, v] = map(x, y); paper += sample(img, u, v); m++; }
+  // 비교할 빈 종이: 제목 오른쪽과 장 번호 사이
+  for (let y = 18; y <= 27; y += 1) for (let x = 122; x <= 162; x += 1) { const [u, v] = map(x, y); paper += sample(img, u, v); m++; }
   return paper / m - sum / n;
 }
 

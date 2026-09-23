@@ -15,7 +15,14 @@ function sheetSvg(L, pageNo, total, active, title) {
   for (const [x, y] of [[g, g], [fx, g], [g, fy], [fx, fy]]) o.push(`<rect x="${x}" y="${y}" width="${m}" height="${m}" fill="#000"/>`);
   // 머리글은 왼쪽 위 검은 네모에서 떨어뜨린다 (닿으면 사진에서 네모 모양이 무너진다)
   const hx = Math.max(L.grid_x, g + m + 4);
-  o.push(`<text x="${hx}" y="23" font-size="6" font-weight="700" fill="#222">${title}</text>`);
+  // 로고(흑백)와 제목. 사진에서 위아래를 가릴 때 이 자리(세로 19~27mm)가 어두운 쪽을 위로 본다 (cut.js titleDarkness)
+  let tx = hx;
+  if (typeof SHEET_LOGO !== "undefined") {
+    const lh = 13, lw = (lh * SHEET_LOGO.w) / SHEET_LOGO.h;
+    o.push(`<image href="${SHEET_LOGO.src}" x="${hx}" y="11" width="${lw.toFixed(2)}" height="${lh}"/>`);
+    tx = hx + lw + 4;
+  }
+  o.push(`<text x="${tx}" y="23" font-size="5.5" font-weight="700" fill="#222">${title}</text>`);
   o.push(`<text x="${hx}" y="29.5" font-size="3.4" fill="#555">왼쪽 위 작은 글자를 보고, 칸 안에 평소 글씨체로 써 주세요. 검은 볼펜이나 사인펜이 좋습니다.</text>`);
   // 장 번호는 오른쪽 위 검은 네모의 왼쪽에 둔다 (사진에서 번호를 읽을 때 네모와 섞이지 않게)
   o.push(`<text x="${fx - 3}" y="24" font-size="8" font-weight="700" text-anchor="end" fill="#222">${pageNo} / ${total}</text>`);

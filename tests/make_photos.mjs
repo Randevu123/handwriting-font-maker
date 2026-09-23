@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const out = path.join(root, "tests", "photos");
 fs.mkdirSync(out, { recursive: true });
 const L = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8"));
-const sheetJs = fs.readFileSync(path.join(root, "form", "sheet.js"), "utf-8");
+const sheetJs = fs.readFileSync(path.join(root, "form", "logo", "logo.js"), "utf-8") + "\n" + fs.readFileSync(path.join(root, "form", "sheet.js"), "utf-8");
 const sheetDocument = new Function("L", "active", "title", sheetJs + "\nreturn sheetDocument(L, active, title);");
 const CHARS = [...L.chars];
 
