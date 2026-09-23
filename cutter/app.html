@@ -171,8 +171,10 @@
   .ed-main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; min-width: 0; }
   .ed-wrap { width: min(100%, 480px); aspect-ratio: 1; overflow: auto; background: #fff; border: 1px solid var(--line);
              border-radius: 8px; overscroll-behavior: contain; contain: size; min-width: 0; }
-  #ed-canvas { width: 100%; height: 100%; touch-action: none; display: block; cursor: crosshair; image-rendering: pixelated; }
+  #ed-canvas { width: 100%; height: 100%; touch-action: none; outline: none; display: block; cursor: crosshair; image-rendering: pixelated; }
   #ed-canvas[data-tool="hand"] { cursor: grab; }
+  #ed-canvas[data-tool="move"] { cursor: move; }
+  .ed-nudge { gap: 6px; align-items: center; }
   .ed-side { display: grid; gap: 6px; }
   .ed-minis { display: flex; gap: 10px; align-items: flex-end; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
   .ed-minis img { display: block; }
@@ -280,13 +282,22 @@
 
     <section class="panel stack" id="editor" hidden>
       <h2 id="ed-title" style="margin:0">고치기</h2>
-      <p class="hint">그림판처럼 한 칸(픽셀)씩 고칠 수 있습니다. 확대하면 칸이 보입니다. 확대한 뒤 화면을 옮기려면 '이동'을 고르고 끌어 주세요.</p>
+      <p class="hint">그림판처럼 한 칸(픽셀)씩 고칠 수 있습니다. 확대하면 칸이 보입니다. '글자 옮기기'는 글자 전체를 끌어서 옮기고, '화면 옮기기'는 확대한 화면을 둘러봅니다.</p>
       <div class="row" role="group" aria-label="도구">
         <button class="chip" id="ed-pencil" type="button" aria-pressed="true">연필 (칸 채우기)</button>
         <button class="chip" id="ed-eraser" type="button" aria-pressed="false">지우개</button>
         <button class="chip" id="ed-pen" type="button" aria-pressed="false">펜 (부드러운 선)</button>
-        <button class="chip" id="ed-hand" type="button" aria-pressed="false">이동</button>
+        <button class="chip" id="ed-move" type="button" aria-pressed="false">글자 옮기기</button>
+        <button class="chip" id="ed-hand" type="button" aria-pressed="false">화면 옮기기</button>
       </div>
+      <div class="row ed-nudge" role="group" aria-label="글자를 한 칸씩 옮기기">
+        <span class="hint" style="margin:0">한 칸씩 옮기기</span>
+        <button class="btn small quiet" id="ed-left" type="button" aria-label="왼쪽으로 한 칸">←</button>
+        <button class="btn small quiet" id="ed-up" type="button" aria-label="위로 한 칸">↑</button>
+        <button class="btn small quiet" id="ed-down" type="button" aria-label="아래로 한 칸">↓</button>
+        <button class="btn small quiet" id="ed-right" type="button" aria-label="오른쪽으로 한 칸">→</button>
+      </div>
+      <p class="hint" id="ed-note" role="status" style="margin:0"></p>
       <div class="row">
         <label class="field ed-size" for="ed-size"><span>굵기: <span id="ed-size-val"></span></span>
           <input id="ed-size" type="range" min="1" max="12" value="2">
@@ -299,13 +310,13 @@
         <label class="check"><input type="checkbox" id="ed-onion"> 처음 모양 겹쳐 보기</label>
       </div>
       <div class="ed-main">
-        <div class="ed-wrap" id="ed-wrap"><canvas id="ed-canvas" width="320" height="320"></canvas></div>
+        <div class="ed-wrap" id="ed-wrap"><canvas id="ed-canvas" width="320" height="320" tabindex="0" aria-label="글자 그림"></canvas></div>
         <div class="ed-side" aria-label="실제 크기로 보기">
           <p class="hint" style="margin:0">실제 크기</p>
           <div class="ed-minis"><img id="ed-mini-l" alt=""><img id="ed-mini-m" alt=""><img id="ed-mini-s" alt=""></div>
         </div>
       </div>
-      <p class="hint ed-keys">키보드: Ctrl+Z 되돌리기, Ctrl+Y 다시 하기, + / − 확대, B 연필, E 지우개, P 펜, H 이동</p>
+      <p class="hint ed-keys">키보드: Ctrl+Z 되돌리기, Ctrl+Y 다시 하기, + / − 확대, 화살표 한 칸씩 옮기기, B 연필, E 지우개, P 펜, M 글자 옮기기, H 화면 옮기기</p>
       <div class="row">
         <button class="btn small quiet" id="ed-undo" type="button">되돌리기</button>
         <button class="btn small quiet" id="ed-redo" type="button">다시 하기</button>

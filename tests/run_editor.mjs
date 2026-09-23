@@ -117,6 +117,27 @@ check(!(await page.$eval("#ed-reset", (e) => e.hidden)), "다시 열면 '처음 
 await page.click("#ed-reset");
 check(await px(20, 20) === 0 && await px(80, 80) === 255, "'처음 자른 모양으로': 고치기 전 그림으로 돌아감");
 
+// 글자 옮기기: 1배에서 끌면 글자 전체가 옮겨지고, 화살표 키로 한 칸씩 옮긴다
+const bbox = () => page.evaluate(() => { const d = ed.data.getContext("2d").getImageData(0, 0, 160, 160).data; let x0 = 160, y0 = 160; for (let y = 0; y < 160; y++) for (let x = 0; x < 160; x++) if (d[(y * 160 + x) * 4 + 3] > 128) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); } return [x0, y0]; });
+while ((await page.textContent("#ed-zoom-val")) !== "1배") await page.click("#ed-zoom-out");
+await page.click("#ed-hand");
+check(/확대\(\+\)한 뒤에/.test(await page.textContent("#ed-note")), "1배에서 화면 옮기기를 고르면 확대해야 한다는 안내가 나옴");
+await page.click("#ed-move");
+check(await page.textContent("#ed-note") === "", "글자 옮기기를 고르면 안내가 사라짐");
+const [bx0, by0] = await bbox();
+const [mx, my] = await at(80, 80), [nx, ny] = await at(92, 75);
+await page.mouse.move(mx, my); await page.mouse.down(); await page.mouse.move(nx, ny, { steps: 6 }); await page.mouse.up();
+const [bx1, by1] = await bbox();
+check(bx1 - bx0 === 12 && by1 - by0 === -5, `글자 옮기기: 끈 만큼 글자 전체가 옮겨짐 (오른쪽 ${bx1 - bx0}, 위 ${by0 - by1}칸)`);
+await page.keyboard.press("ArrowLeft"); await page.keyboard.press("ArrowLeft"); await page.keyboard.press("ArrowDown");
+const [bx2, by2] = await bbox();
+check(bx2 - bx1 === -2 && by2 - by1 === 1, "화살표 키로 한 칸씩 옮겨짐 (왼쪽 2, 아래 1)");
+await page.click("#ed-right");
+check((await bbox())[0] - bx2 === 1, "→ 단추로 오른쪽 한 칸");
+await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
+const [bx3, by3] = await bbox();
+check(bx3 === bx0 && by3 === by0, "되돌리기로 옮기기 전 자리로 돌아옴");
+
 // 휴대폰 폭에서 8배로 확대해도 화면이 옆으로 넘치지 않는다 (확대한 그림은 편집 틀 안에서만 움직인다)
 await page.setViewportSize({ width: 390, height: 844 });
 for (let i = 0; i < 6; i++) await page.click("#ed-zoom-in");

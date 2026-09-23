@@ -893,7 +893,7 @@ async function openEditor(ch, g, back = null) {
   orig.width = data.width; orig.height = data.height;
   const oc = orig.getContext("2d");
   oc.drawImage(o, 0, 0); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#e0584a"; oc.fillRect(0, 0, orig.width, orig.height);
-  Object.assign(ed, { ch, g, back, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, last: null, hover: null, zoom: 1 });
+  Object.assign(ed, { ch, g, back, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, moving: null, pan: null, last: null, hover: null, zoom: 1 });
   $("ed-title").textContent = `"${ch}" 고치기${g.ai ? " (AI가 만든 글자)" : ""}`;
   $("ed-reset").hidden = !g.orig;
   setTool(edTool);
@@ -904,12 +904,27 @@ async function openEditor(ch, g, back = null) {
 function edOpen() { return ed.data && !$("editor").hidden; }
 function setTool(t) {
   ed.tool = edTool = t;
-  for (const k of ["pencil", "eraser", "pen", "hand"]) $("ed-" + k).setAttribute("aria-pressed", String(k === t));
+  for (const k of ED_TOOLS) $("ed-" + k).setAttribute("aria-pressed", String(k === t));
   $("ed-canvas").dataset.tool = t;
   showEdSize();
+  edNote();
+}
+const ED_TOOLS = ["pencil", "eraser", "pen", "move", "hand"];
+// 화면 옮기기는 확대했을 때만 쓸모가 있다
+function edNote() { $("ed-note").textContent = ed.tool === "hand" && ed.zoom === 1 ? "화면 옮기기는 확대(+)한 뒤에 쓸 수 있습니다. 글자를 옮기려면 '글자 옮기기'를 고르세요." : ""; }
+// 글자 전체를 dx, dy칸 옮긴다 (base: 옮기기 전 그림)
+function edShift(base, dx, dy) {
+  const ctx = ed.data.getContext("2d");
+  ctx.clearRect(0, 0, ed.data.width, ed.data.height);
+  ctx.putImageData(base, dx, dy);
+}
+function edNudge(dx, dy) {
+  const c = ed.data;
+  edShift(c.getContext("2d").getImageData(0, 0, c.width, c.height), dx, dy);
+  edCommit(); edView();
 }
 function showEdSize() { $("ed-size-val").textContent = ed.tool === "pen" ? `${$("ed-size").value * 2}` : `${$("ed-size").value}칸`; }
-function edButtons() { $("ed-undo").disabled = ed.hist.length < 2; $("ed-redo").disabled = !ed.redo.length; $("ed-zoom-val").textContent = `${ed.zoom}배`; }
+function edButtons() { $("ed-undo").disabled = ed.hist.length < 2; $("ed-redo").disabled = !ed.redo.length; $("ed-zoom-val").textContent = `${ed.zoom}배`; edNote(); }
 // 화면 캔버스 다시 그리기: 흰 바탕, (겹쳐 보기), 글자, 칸 격자, 가운데 십자, 붓 자리
 function edView() {
   if (!ed.data) return;
@@ -931,7 +946,7 @@ function edView() {
   }
   ctx.strokeStyle = "rgba(47,74,122,.35)"; ctx.setLineDash([k * 2, k * 2]); ctx.beginPath();
   ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, W); ctx.moveTo(0, W / 2); ctx.lineTo(W, W / 2); ctx.stroke(); ctx.setLineDash([]);
-  if (ed.hover && ed.tool !== "hand") {
+  if (ed.hover && ed.tool !== "hand" && ed.tool !== "move") {
     const n = +$("ed-size").value * (ed.tool === "pen" ? 2 : 1);
     ctx.strokeStyle = ed.tool === "eraser" ? "#d23f2c" : "#2f4a7a"; ctx.lineWidth = Math.max(1, k / 4);
     if (ed.tool === "pen") { ctx.beginPath(); ctx.arc(ed.hover[0] * k, ed.hover[1] * k, n / 2 * k, 0, Math.PI * 2); ctx.stroke(); }
@@ -979,6 +994,7 @@ function edCommit() {
 }
 function edEnd() {
   if (ed.pan) { ed.pan = null; return; }
+  if (ed.moving) { const moved = ed.moving.dx || ed.moving.dy; ed.moving = null; if (moved) edCommit(); return; }
   if (!ed.drawing) return;
   ed.drawing = false; ed.last = null;
   edCommit();
@@ -1073,7 +1089,8 @@ $("detail-rewrite").addEventListener("click", () => {
   const l = rewriteList();
   setRewrite(l.includes(detailChar) ? l.filter((c) => c !== detailChar) : [...l, detailChar]);
 });
-for (const t of ["pencil", "eraser", "pen", "hand"]) $("ed-" + t).addEventListener("click", () => { setTool(t); edView(); });
+for (const t of ED_TOOLS) $("ed-" + t).addEventListener("click", () => { setTool(t); edView(); });
+for (const [id, dx, dy] of [["left", -1, 0], ["right", 1, 0], ["up", 0, -1], ["down", 0, 1]]) $("ed-" + id).addEventListener("click", () => edNudge(dx, dy));
 $("ed-size").addEventListener("input", () => { showEdSize(); edView(); });
 $("ed-onion").addEventListener("change", edView);
 $("ed-zoom-in").addEventListener("click", () => edZoom(1));
@@ -1118,14 +1135,26 @@ $("ai-stop").addEventListener("click", () => {
 $("ai-edit-char").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aiEditGo(); } });
 $("ed-canvas").addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  $("ed-canvas").focus({ preventScroll: true }); // 화살표 키가 편집 창에 오도록
   $("ed-canvas").setPointerCapture(e.pointerId);
   // 이동 도구나 마우스 가운데 단추: 확대한 화면을 끌어서 옮긴다
   if (ed.tool === "hand" || e.button === 1) { const w = $("ed-wrap"); ed.pan = [e.clientX, e.clientY, w.scrollLeft, w.scrollTop]; return; }
   if (e.button !== 0) return;
+  if (ed.tool === "move") {
+    const c = ed.data;
+    ed.moving = { start: edPoint(e), base: c.getContext("2d").getImageData(0, 0, c.width, c.height), dx: 0, dy: 0 };
+    return;
+  }
   ed.drawing = true; ed.last = null; edStroke(edPoint(e));
 });
 $("ed-canvas").addEventListener("pointermove", (e) => {
   if (ed.pan) { const w = $("ed-wrap"); w.scrollLeft = ed.pan[2] - (e.clientX - ed.pan[0]); w.scrollTop = ed.pan[3] - (e.clientY - ed.pan[1]); return; }
+  if (ed.moving) {
+    const p = edPoint(e), m = ed.moving;
+    const dx = Math.round(p[0] - m.start[0]), dy = Math.round(p[1] - m.start[1]);
+    if (dx !== m.dx || dy !== m.dy) { m.dx = dx; m.dy = dy; edShift(m.base, dx, dy); edView(); }
+    return;
+  }
   if (ed.drawing) { ed.hover = e.pointerType === "mouse" ? edPoint(e) : null; edStroke(edPoint(e)); return; }
   if (e.pointerType === "mouse") { ed.hover = edPoint(e); edView(); }
 });
@@ -1146,7 +1175,11 @@ document.addEventListener("keydown", (e) => {
   else if (mod) return;
   else if (k === "+" || k === "=") edZoom(1);
   else if (k === "-") edZoom(-1);
-  else if ({ b: 1, e: 1, p: 1, h: 1 }[k]) { setTool({ b: "pencil", e: "eraser", p: "pen", h: "hand" }[k]); edView(); }
+  else if ({ b: 1, e: 1, p: 1, m: 1, h: 1 }[k]) { setTool({ b: "pencil", e: "eraser", p: "pen", m: "move", h: "hand" }[k]); edView(); }
+  else if (e.key.startsWith("Arrow") && e.target.type !== "range" && $("editor").contains(e.target)) {
+    e.preventDefault();
+    edNudge(e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0, e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0);
+  }
 });
 $("save-cuts").addEventListener("click", saveBatch);
 $("backup-save").addEventListener("click", saveBackup);
