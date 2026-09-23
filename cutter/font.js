@@ -93,30 +93,81 @@ function prepareThickness({ a, s }, grow = MAX_GROW) {
 function applyThickness(p, r) {
   const { inside, S, K } = p, rk = r * K, out = new Float32Array(S * S);
   if (rk >= 0) {
+    // 잉크 칸 가운데에서 경계까지 0.5, 그 경계를 rk만큼 밖으로: 잉크 칸은 1, 가장자리는 1칸 폭으로 부드럽게
     const d = p.dOut || (p.dOut = distanceTo(inside, S)); // 잉크까지 거리
-    for (let i = 0; i < S * S; i++) { const v = rk + 0.5 - d[i]; out[i] = v <= 0 ? 0 : v >= 1 ? 1 : v; }
+    for (let i = 0; i < S * S; i++) { const v = rk + 1 - d[i]; out[i] = v <= 0 ? 0 : v >= 1 ? 1 : v; }
   } else {
     if (!p.dIn) { const bg = new Uint8Array(S * S); for (let i = 0; i < S * S; i++) bg[i] = 1 - inside[i]; p.dIn = distanceTo(bg, S); }
     const d = p.dIn; // 바탕까지 거리
-    for (let i = 0; i < S * S; i++) { if (!inside[i]) continue; const v = d[i] + rk + 0.5; out[i] = v <= 0 ? 0 : v >= 1 ? 1 : v; }
+    for (let i = 0; i < S * S; i++) { if (!inside[i]) continue; const v = d[i] + rk; out[i] = v <= 0 ? 0 : v >= 1 ? 1 : v; }
   }
   return { a: out, s: S, k: K };
 }
 function adjustThickness(alpha, r) { return applyThickness(prepareThickness(alpha), r); }
-// 글자 종류별 크기 배율 (placeGlyph와 같은 규칙) — 굵기를 글꼴 단위로 비교할 때 쓴다
-function fitScale(ch, b, dotScale) {
-  const bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch);
-  if (kind === "hangul" || kind === "jamo") return FIT[kind].size / Math.max(bw, bh);
-  if (kind === "tall") return FIT.tall.height / bh;
-  return dotScale;
+// ---------- 크기와 자리 (손글씨 느낌은 살리고 글줄은 반듯하게) ----------
+// 한글을 모음 모양(세로 ㅏ류 / 가로 ㅗ류 / 섞임 ㅘ류)과 받침 유무로 6묶음으로 나눈다.
+// 같은 묶음끼리는 크기를 비슷하게 맞추되, 묶음마다의 차이(받침 있는 글자가 더 큰 것 등)와
+// 글자마다의 모양(가로세로 비율, 기울기)은 쓴 그대로 둔다.
+const V_JUNG = new Set([0, 1, 2, 3, 4, 5, 6, 7, 20]), H_JUNG = new Set([8, 12, 13, 17, 18]);
+function hangulClass(ch) {
+  const c = ch.codePointAt(0) - 0xac00, j = Math.floor(c / 28) % 21, t = V_JUNG.has(j) ? 0 : H_JUNG.has(j) ? 1 : 2;
+  return t * 2 + (c % 28 > 0 ? 1 : 0);
 }
-// 한글 글자들의 보통 획 굵기(글꼴 단위). 고르게 맞출 때의 기준
+// 잉크 상자, 크기(상자 넓이의 제곱근), 무게중심(잉크가 몰린 가운데)
+function inkStats(alpha) {
+  const b = inkBounds(alpha);
+  if (!b) return null;
+  const { a, s } = alpha;
+  let m = 0, sx = 0, sy = 0;
+  for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) { const v = a[y * s + x]; if (v > 0.2) { m += v; sx += v * x; sy += v * y; } }
+  return { b, z: Math.sqrt((b.x1 - b.x0) * (b.y1 - b.y0)), mx: sx / m + 0.5, my: sy / m + 0.5 };
+}
+function inkFill(alpha, b) { // 잉크 상자 안에서 잉크가 차지하는 비율 (높으면 획이 뭉친 것)
+  let n = 0;
+  for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) if (alpha.a[y * alpha.s + x] >= 0.5) n++;
+  return n / ((b.x1 - b.x0) * (b.y1 - b.y0));
+}
+const HAN = { size: 640, cy: 345, max: 900 }; // 한글 보통 크기(상자 넓이의 제곱근), 무게중심 높이, 가장 긴 변 상한
+const FILL_MAX = 0.42;                          // 이보다 잉크가 빽빽하면 굵게 하지 않는다
+// 묶음별 보통 크기: {hand: {all, c:[6]}, ai: {...}, even: 0~1}. 글꼴을 만들기 전에 setSizeStats로 정한다
+let SIZE_STATS = null;
+function setSizeStats(st) { SIZE_STATS = st; }
+async function measureSizes(glyphs) {
+  const by = [[], [], [], [], [], []], all = [];
+  for (const g of glyphs) {
+    if (kindOf(g.char) !== "hangul") continue;
+    const st = inkStats(await glyphAlpha(g.png));
+    if (st) { by[hangulClass(g.char)].push(st.z); all.push(st.z); }
+  }
+  const med = (v) => { const t = [...v].sort((p, q) => p - q); return t.length ? t[t.length >> 1] : 0; };
+  return { all: med(all), c: by.map((v) => (v.length >= 3 ? med(v) : 0)) };
+}
+// 한글 한 글자의 배율(글꼴 단위 ÷ 픽셀). even 0: 묶음 안에서 쓴 크기 그대로, 1: 묶음 크기로 모두 같게
+function hangulScale(ch, st, src) {
+  const S = SIZE_STATS, k = hangulClass(ch), side = Math.max(st.b.x1 - st.b.x0, st.b.y1 - st.b.y0);
+  let sc;
+  if (!S || !S[src] || !S[src].all) sc = (HAN.size * 1.15) / side;
+  else {
+    const hand = S.hand && S.hand.all ? S.hand : S[src], m = S[src].c[k] || S[src].all;
+    const T = (HAN.size * (hand.c[k] || hand.all)) / hand.all; // 이 묶음이 글꼴에서 가질 보통 크기
+    sc = (T / m) * Math.pow(m / st.z, S.even);
+  }
+  return Math.min(sc, HAN.max / side);
+}
+function glyphScale(ch, st, src) {
+  const kind = kindOf(ch), bw = st.b.x1 - st.b.x0, bh = st.b.y1 - st.b.y0;
+  if (kind === "hangul") return hangulScale(ch, st, src);
+  if (kind === "jamo") return FIT.jamo.size / Math.max(bw, bh);
+  if (kind === "tall") return FIT.tall.height / bh;
+  return 0; // 마침표·쉼표는 한글 배율을 따른다
+}
+// 직접 쓴 한글의 보통 획 굵기(글꼴 단위). 굵기를 고르게 맞출 때의 기준
 async function medianStrokeWidth(glyphs) {
   const ws = [];
   for (const g of glyphs) {
     if (kindOf(g.char) !== "hangul") continue;
-    const al = await glyphAlpha(g.png), b = inkBounds(al);
-    if (b) ws.push(strokeWidth(al) * fitScale(g.char, b, 1));
+    const al = await glyphAlpha(g.png), st = inkStats(al);
+    if (st) ws.push(strokeWidth(al) * hangulScale(g.char, st, g.ai ? "ai" : "hand"));
   }
   ws.sort((p, q) => p - q);
   return ws.length ? ws[ws.length >> 1] : 0;
@@ -233,26 +284,24 @@ function smoothLoop(loop, iters) {
 // ---------- 가지런히 맞추기 ----------
 // 글자 하나를 글꼴 좌표(위쪽이 +)의 윤곽선과 폭으로 바꾼다
 // smooth: 0(그대로) ~ 1(가장 부드럽게). 0보다 크면 윤곽선을 곡선으로 저장한다 (3단계)
-function placeGlyph(ch, alpha, dotScale, smooth = 0) {
-  // 흐림은 획 굵기의 30%를 넘지 않게 한다 (더 흐리면 가는 획이 끊어진다)
+// s0: 원래 그림 1픽셀당 글꼴 단위 (굵기 맞추느라 K배 키웠으면 여기서 나눈다)
+function placeGlyph(ch, alpha, s0, smooth = 0) {
   if (smooth > 0) alpha = blurAlpha(alpha, Math.min(smooth * 0.9 * (alpha.k || 1), strokeWidth(alpha) * 0.3));
-  const b = inkBounds(alpha);
-  if (!b) return null;
-  const bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch);
-  let s, ox, oy, adv; // 글꼴 x = (px - b.x0) * s + ox, 글꼴 y = oy - (py - b.y0) * s
+  const st = inkStats(alpha);
+  if (!st) return null;
+  const b = st.b, bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch), s = s0 / (alpha.k || 1);
+  let ox, oy, adv; // 글꼴 x = (px - b.x0) * s + ox, 글꼴 y = oy - (py - b.y0) * s
   if (kind === "hangul" || kind === "jamo") {
-    const f = FIT[kind];
-    s = f.size / Math.max(bw, bh);
+    // 무게중심을 글자 폭 가운데와 정해진 높이에 둔다: 모양이 들쭉날쭉해도 글줄이 흔들리지 않는다
     adv = EM;
-    ox = (adv - bw * s) / 2;
-    oy = f.cy + (bh * s) / 2;
+    ox = EM / 2 - (st.mx - b.x0) * s;
+    ox = Math.min(Math.max(ox, 30), Math.max(30, EM - 30 - bw * s)); // 옆 글자 자리로 넘치지 않게
+    oy = HAN.cy + (st.my - b.y0) * s;
   } else if (kind === "tall") {
-    s = FIT.tall.height / bh;
     const side = 70;
     adv = Math.round(bw * s + side * 2);
     ox = side; oy = bh * s;
   } else {
-    s = dotScale;
     const side = 90;
     adv = Math.round(bw * s + side * 2);
     ox = side;
@@ -268,37 +317,46 @@ function placeGlyph(ch, alpha, dotScale, smooth = 0) {
   return { ch, adv, loops, scale: s, curve: smooth > 0 };
 }
 
-// 모인 글자 전체를 맞춘다. glyphs: [{char, png}]
-// even: 획 굵기를 글꼴 단위 even(예: 60)으로 고르게 맞춘다. 0이면 그대로 둔다
+// 모인 글자 전체를 맞춘다. glyphs: [{char, png, ai?}]
+// even: 획 굵기를 글꼴 단위 even(예: 30)으로 고르게 맞춘다. 0이면 그대로 둔다
+// smooth: 0~1 부드럽게 다듬기
 async function buildGlyphSet(glyphs, onProgress, even = 0, smooth = 0) {
-  const alphas = [];
+  const items = [];
   for (let i = 0; i < glyphs.length; i++) {
-    let alpha = await glyphAlpha(glyphs[i].png);
-    const b = even ? inkBounds(alpha) : null;
-    if (b && kindOf(glyphs[i].char) !== "dot") {
-      // 지금 굵기(픽셀)와 원하는 굵기(글꼴 단위 → 이 글자 배율로 픽셀)의 차이의 반만큼 양쪽으로
-      // 굵기 재는 방법이 정확하지 않아서, 한 번 맞춘 뒤 다시 재어 남은 차이만큼 한 번 더 고친다
-      // 두 번째로 고칠 때는 첫 값에서 ±1.5픽셀 안에서만 움직인다 (그만큼만 여백을 두어 빠르게)
-      const ch = glyphs[i].char, sc = fitScale(ch, b, 1), w = strokeWidth(alpha);
-      const r1 = Math.max(-w * 0.45, Math.min(MAX_GROW, (even / sc - w) / 2));
+    const g = glyphs[i], ch = g.char, kind = kindOf(ch);
+    let alpha = await glyphAlpha(g.png);
+    const st = inkStats(alpha);
+    if (!st) continue;
+    const s0 = glyphScale(ch, st, g.ai ? "ai" : "hand");
+    let crowded = inkFill(alpha, st.b) > FILL_MAX;
+    if (even && kind !== "dot") {
+      // 지금 굵기(픽셀)와 원하는 굵기(글꼴 단위 → 이 글자 배율로 픽셀)의 차이의 반만큼 양쪽으로.
+      // 한 번 맞춘 뒤 다시 재어 남은 차이만큼 한 번 더 고친다 (±1.5픽셀 안에서)
+      const w = strokeWidth(alpha), r1 = Math.max(-w * 0.45, Math.min(MAX_GROW, (even / s0 - w) / 2));
       const lim = (r) => Math.max(-w * 0.45, Math.min(r1 + 1.5, MAX_GROW, r));
       const prep = prepareThickness(alpha, r1 + 1.5);
-      let r = r1, adj = applyThickness(prep, r);
-      const b2 = inkBounds(adj);
+      let r = r1, adj = applyThickness(prep, r), b2 = inkBounds(adj);
       if (b2) {
-        const now = strokeWidth(adj) * fitScale(ch, b2, 1); // 글꼴 단위
-        r = lim(r + (even - now) / sc / 2);
-        adj = applyThickness(prep, r);
+        const now = (strokeWidth(adj) / prep.K) * s0; // 키운 그림의 굵기 → 원래 픽셀 → 글꼴 단위
+        r = lim(r + (even - now) / s0 / 2);
+        adj = applyThickness(prep, r); b2 = inkBounds(adj);
       }
+      // 획이 많은 글자는 굵게 하면 획끼리 붙는다: 잉크가 빽빽하면 굵히는 양을 줄인다
+      for (let t = 0; t < 2 && r > 0 && b2 && inkFill(adj, b2) > FILL_MAX; t++) { r *= 0.5; adj = applyThickness(prep, r); b2 = inkBounds(adj); }
+      if (b2 && inkFill(adj, b2) > FILL_MAX) crowded = true;
       alpha = adj;
     }
-    alphas.push({ ch: glyphs[i].char, alpha });
+    items.push({ ch, alpha, s0, crowded });
     if (onProgress && i % 20 === 0) onProgress(i, glyphs.length);
   }
   // 마침표·쉼표는 크기를 늘리면 안 되므로, 한글 글자들의 보통 배율을 그대로 쓴다
-  const hs = alphas.filter((x) => kindOf(x.ch) === "hangul").map((x) => { const b = inkBounds(x.alpha); return b ? FIT.hangul.size / Math.max(b.x1 - b.x0, b.y1 - b.y0) : null; }).filter(Boolean).sort((p, q) => p - q);
+  const hs = items.filter((x) => kindOf(x.ch) === "hangul").map((x) => x.s0).sort((p, q) => p - q);
   const dotScale = hs.length ? hs[hs.length >> 1] : 5;
-  return alphas.map((x) => placeGlyph(x.ch, x.alpha, dotScale, smooth)).filter(Boolean);
+  return items.map((x) => {
+    const g = placeGlyph(x.ch, x.alpha, x.s0 || dotScale, smooth);
+    if (g) g.crowded = x.crowded;
+    return g;
+  }).filter(Boolean);
 }
 
 // ---------- TTF 파일 쓰기 ----------

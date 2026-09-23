@@ -585,19 +585,32 @@ function runSample() { processFiles([dataUrlToBlob(SAMPLE)], true); }
 const pv = { key: "", building: null, family: null, chars: new Set(), aiChars: new Set(), faceNo: 0 };
 // 글자 윤곽선 계산은 오래 걸리므로 글자 그림별로 기억해 둔다
 const placedCache = new Map();
+// 크기 고르게: 묶음(모음 모양 × 받침)별 보통 크기를 직접 쓴 글자와 AI 글자에서 따로 잰다
+let sizeBase = { version: -1, hand: null, ai: null };
+async function ensureSizeStats() {
+  if (sizeBase.version !== colVersion) {
+    const own = CHARS.filter((c) => col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
+    const aiAll = [...col.ai.values()], step = Math.max(1, Math.floor(aiAll.length / 600));
+    const aiSample = aiAll.filter((_, i) => i % step === 0).map((g) => ({ char: g.char, png: g.png }));
+    sizeBase = { version: colVersion, hand: await measureSizes(own), ai: aiSample.length ? await measureSizes(aiSample) : null };
+  }
+  setSizeStats({ hand: sizeBase.hand, ai: sizeBase.ai, even: +$("pv-size-even").value / 100 });
+}
 // 획 굵기 고르게: 직접 쓴 한글의 보통 굵기 × '굵기' 막대 비율 (끄면 0)
-let evenBase = { version: -1, value: 0 };
+let evenBase = { key: "", value: 0 };
 async function evenTarget() {
   if (!$("pv-even").checked) return 0;
-  if (evenBase.version !== colVersion) {
+  const k = colVersion + "|" + $("pv-size-even").value;
+  if (evenBase.key !== k) {
     const own = CHARS.filter((c) => col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
-    evenBase = { version: colVersion, value: await medianStrokeWidth(own) };
+    evenBase = { key: k, value: await medianStrokeWidth(own) };
   }
   return Math.round(evenBase.value * (+$("pv-weight").value / 100));
 }
 async function placeMany(list, onProgress) {
-  const even = await evenTarget(), smooth = +$("pv-smooth").value / 100;
-  const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth;
+  await ensureSizeStats();
+  const even = await evenTarget(), smooth = +$("pv-smooth").value / 100, sizeEven = $("pv-size-even").value;
+  const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth + "|" + sizeEven;
   const todo = list.filter((g) => !placedCache.has(key(g)));
   // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
   for (let i = 0; i < todo.length; i += 400) {
@@ -615,12 +628,12 @@ function fontSources(aiFilter) {
   const list = CHARS.filter((c) => col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
   const own = new Set(list.map((g) => g.char));
   const ai = [];
-  if (useAI()) for (const [c, g] of col.ai) if (!own.has(c) && (!aiFilter || aiFilter.has(c))) ai.push({ char: c, png: g.png });
+  if (useAI()) for (const [c, g] of col.ai) if (!own.has(c) && (!aiFilter || aiFilter.has(c))) ai.push({ char: c, png: g.png, ai: true });
   return { list: list.concat(ai), aiChars: new Set(ai.map((g) => g.char)) };
 }
 async function ensureFont() {
   const textAI = new Set([...$("pv-text").value].filter((c) => col.ai.has(c)));
-  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${[...textAI].sort().join("")}`;
+  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${$("pv-size-even").value}|${[...textAI].sort().join("")}`;
   if (pv.key === key && pv.family) return;
   if (pv.building) { await pv.building; return ensureFont(); }
   pv.building = (async () => {
@@ -633,7 +646,7 @@ async function ensureFont() {
     const face = new FontFace(family, bytes.buffer.slice(0));
     await face.load();
     document.fonts.add(face);
-    Object.assign(pv, { family, chars: new Set(set.map((g) => g.ch)), aiChars, key });
+    Object.assign(pv, { family, chars: new Set(set.map((g) => g.ch)), aiChars, key, crowded: new Set(set.filter((g) => g.crowded).map((g) => g.ch)) });
     const own = set.length - aiChars.size;
     $("pv-status").textContent = `직접 쓴 글자 ${own}자${col.ai.size ? ` · AI가 만든 글자 ${col.ai.size}자 있음${useAI() ? "" : " (쓰지 않음)"}` : ""}`;
   })();
@@ -662,6 +675,8 @@ function renderPreview() {
   const parts = [];
   if (missing.length) parts.push(`아직 없는 글자 ${missing.length}자: ${missing.join(" ")}`);
   if (aiUsed.length) parts.push(`AI가 만든 글자 ${aiUsed.length}자: ${aiUsed.join(" ")}`);
+  const crowded = [...new Set([...text].filter((c) => pv.crowded && pv.crowded.has(c)))];
+  if (crowded.length) parts.push(`획이 빽빽해 굵기를 덜 맞춘 글자: ${crowded.join(" ")}`);
   $("pv-missing").textContent = parts.length ? parts.join(" · ") : text.trim() ? "이 문장의 글자는 모두 직접 쓴 글씨입니다." : "";
   $("pv-ai-legend").hidden = !col.ai.size;
   $("pv-ai-box").hidden = !col.ai.size;
@@ -829,6 +844,10 @@ const showWeight = () => { $("pv-weight-val").textContent = $("pv-weight").value
 showWeight();
 $("pv-even").addEventListener("change", () => { showWeight(); refreshPreview(); });
 $("pv-weight").addEventListener("input", () => { showWeight(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
+const showSizeEven = () => { $("pv-size-even-val").textContent = $("pv-size-even").value + "%"; };
+showSizeEven();
+$("pv-size-even").addEventListener("input", () => { showSizeEven(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
+$("pv-hard").addEventListener("click", () => { $("pv-text").value = "뺄 를 꽐 뷁 쀍 똠 햏 읽 닭 앉 없 짧 넓 흙 뚫 괜 췌 뭘\n뺄셈을 틀리지 말고 꽐꽐 흐르는 물처럼"; schedulePreview(); });
 const showSmooth = () => { $("pv-smooth-val").textContent = +$("pv-smooth").value ? $("pv-smooth").value + "%" : "끔"; };
 showSmooth();
 $("pv-smooth").addEventListener("input", () => { showSmooth(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
