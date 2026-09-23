@@ -26,10 +26,10 @@ for (const dev of ["iPhone 13", "Pixel 7"]) {
   ]);
   check(!!chooser && chooser.isMultiple(), `${dev}: 버튼을 누르면 사진 고르기 창이 열림 (여러 장 가능: ${chooser && chooser.isMultiple()})`);
   if (chooser) {
-    await chooser.setFiles(["p1-straight", "hard-bigphoto", "rw-tilted"].map((n) => path.join(root, "tests", "photos", `${n}.jpg`)));
+    await chooser.setFiles(["hard-bigphoto", "p2-tilted", "p3-tilted"].map((n) => path.join(root, "tests", "photos", `${n}.jpg`)));
     const got = await page.waitForFunction(() => document.body.dataset.done !== "" && document.body.dataset.done, null, { timeout: 60000 }).then(() => true).catch(() => false);
     const pages = await page.$$eval("article.photo", (cs) => cs.map((c) => c.dataset.auto));
-    check(got && pages.join(",") === "1,1,1", `${dev}: 사진 3장 처리 (큰 사진 포함), 읽은 장 [${pages}]`);
+    check(got && pages.join(",") === "1,2,3", `${dev}: 사진 3장 처리 (큰 사진 포함), 읽은 장 [${pages}]`);
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   check(overflow <= 0, `${dev}: 화면이 옆으로 넘치지 않음 (${overflow}px)`);

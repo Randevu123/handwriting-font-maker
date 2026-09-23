@@ -13,16 +13,19 @@ function sheetSvg(L, pageNo, total, active, title) {
   // 모서리 표시: 사진에서 종이 위치를 찾는 기준
   const g = L.mark_gap, m = L.mark, fx = L.page_w - g - m, fy = L.page_h - g - m;
   for (const [x, y] of [[g, g], [fx, g], [g, fy], [fx, fy]]) o.push(`<rect x="${x}" y="${y}" width="${m}" height="${m}" fill="#000"/>`);
-  o.push(`<text x="${L.grid_x}" y="22" font-size="6" font-weight="700" fill="#222">${title}</text>`);
-  o.push(`<text x="${L.grid_x}" y="29" font-size="3.4" fill="#555">왼쪽 위 작은 글자를 보고, 칸 안에 평소 글씨체로 써 주세요. 검은 볼펜이나 사인펜이 좋습니다.</text>`);
-  o.push(`<text x="${L.page_w - L.grid_x}" y="24" font-size="8" font-weight="700" text-anchor="end" fill="#222">${pageNo} / ${total}</text>`);
+  // 머리글은 왼쪽 위 검은 네모에서 떨어뜨린다 (닿으면 사진에서 네모 모양이 무너진다)
+  const hx = Math.max(L.grid_x, g + m + 4);
+  o.push(`<text x="${hx}" y="23" font-size="6" font-weight="700" fill="#222">${title}</text>`);
+  o.push(`<text x="${hx}" y="29.5" font-size="3.4" fill="#555">왼쪽 위 작은 글자를 보고, 칸 안에 평소 글씨체로 써 주세요. 검은 볼펜이나 사인펜이 좋습니다.</text>`);
+  // 장 번호는 오른쪽 위 검은 네모의 왼쪽에 둔다 (사진에서 번호를 읽을 때 네모와 섞이지 않게)
+  o.push(`<text x="${fx - 3}" y="24" font-size="8" font-weight="700" text-anchor="end" fill="#222">${pageNo} / ${total}</text>`);
   chars.forEach((ch, i) => {
     const r = Math.floor(i / L.cols), c = i % L.cols, x = L.grid_x + c * L.cell, y = L.grid_y + r * L.cell;
     const on = !active || active.has(i + (pageNo - 1) * per);
     o.push(`<g class="cell" data-i="${i}" data-on="${on ? 1 : 0}">`);
     if (on) {
       o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"/>`);
-      o.push(`<text class="label" x="${x + 0.9}" y="${y + 3}" font-size="2.5" fill="#c4c4c4">${sheetEsc(ch)}</text>`);
+      o.push(`<text class="label" x="${x + 1}" y="${y + 3.6}" font-size="3" fill="#c4c4c4">${sheetEsc(ch)}</text>`);
     } else {
       // 쓰지 않는 칸: 아주 옅은 빗금 (사진에서는 종이 바탕으로 지워진다)
       o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="#f4f4f4" stroke="#444" stroke-width="0.3"/>`);

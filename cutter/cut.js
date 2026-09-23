@@ -8,7 +8,7 @@ const MAX_SRC = 3000;               // 큰 사진은 긴 변을 이만큼으로 
 const DET = 1000;                   // 모서리 찾기용 작은 사진 크기
 const PER_PAGE = L.cols * L.rows;
 const PAGES = Math.ceil(L.chars.length / PER_PAGE);
-const INSET = 0.7;                  // 칸 테두리선을 피하려고 안쪽으로 들이는 거리(mm)
+const INSET = 0.9;                  // 칸 테두리선을 피하려고 안쪽으로 들이는 거리(mm)
 const GLYPH = 160;                  // 잘라 낸 글자 그림 한 변(픽셀). 칸이 작아도 사진 원본에서 이 크기로 뜬다
 
 
@@ -159,7 +159,8 @@ function sample(img, x, y) {
 // 제목 글씨가 있는 쪽이 위: 두 방향 중 제목 자리가 더 어두운 쪽을 고른다
 function titleDarkness(map, img) {
   let sum = 0, n = 0;
-  for (let y = 18; y <= 27; y += 0.5) for (let x = L.grid_x; x <= L.grid_x + 70; x += 0.5) {
+  const hx = Math.max(L.grid_x, L.mark_gap + L.mark + 4); // sheet.js의 머리글 자리
+  for (let y = 19; y <= 27; y += 0.5) for (let x = hx; x <= hx + 60; x += 0.5) {
     const [u, v] = map(x, y); sum += sample(img, u, v); n++;
   }
   let paper = 0, m = 0;
@@ -358,7 +359,9 @@ function hasBottomRule(page) {
 }
 function readPageNo(page) {
   if (PAGES === 1) return { page: 1, sure: true }; // 한 장짜리 양식은 읽을 필요가 없다
-  const X0 = Math.round(150 * PX), X1 = Math.round(190 * PX), Y0 = Math.round(14 * PX), Y1 = Math.round(28 * PX);
+  // 장 번호는 오른쪽 위 검은 네모 바로 왼쪽에 찍혀 있다 (sheet.js와 같은 자리)
+  const right = L.page_w - L.mark_gap - L.mark - 3;
+  const X0 = Math.round((right - 40) * PX), X1 = Math.round((right + 1.5) * PX), Y0 = Math.round(14 * PX), Y1 = Math.round(28 * PX);
   const w = X1 - X0, h = Y1 - Y0, hist = new Uint32Array(256);
   for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) hist[page[y * PW + x]]++;
   let acc = 0, paper = 255;

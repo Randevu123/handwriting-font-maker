@@ -9,10 +9,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const L = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8"));
 const CHARS = [...L.chars];
+const PER = L.cols * L.rows;
 const BLANK = [4, 17, 33, CHARS.indexOf("2")];
-const REWRITE = ["가", "날", "씨", "좋", "0", "?"].map((c) => CHARS.indexOf(c)).sort((x, y) => x - y);
-const CASES = ["p1-straight", "p1-tilted", "p1-upside", "p1-lightbg", "hard-blur", "hard-dark", "hard-steep",
-  "hard-warm", "hard-sideways", "hard-bigphoto", "hard-lowjpeg"];
+const REWRITE = ["가", "날", "씨", "좋", "0", "?"].map((c) => CHARS.indexOf(c));
+const local = (list, pg) => list.filter((i) => Math.floor(i / PER) === pg - 1).map((i) => i % PER).sort((x, y) => x - y).join(",");
+const RW_PAGES = [...new Set(REWRITE.map((i) => Math.floor(i / PER) + 1))].sort();
+const CASES = [...["p1-straight", "p1-tilted", "p1-upside", "p1-lightbg", "hard-blur", "hard-dark", "hard-steep",
+  "hard-warm", "hard-sideways", "hard-bigphoto", "hard-lowjpeg"].map((n) => [n, 1]), ["p2-tilted", 2], ["p3-tilted", 3]];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ viewport: { width: 820, height: 1200 } });
@@ -33,28 +36,30 @@ async function upload(files) {
   return Date.now() - t0;
 }
 const report = (ok, msg) => { if (!ok) failed++; console.log(`${ok ? "OK  " : "FAIL"} ${msg}`); };
-for (const name of CASES) {
+for (const [name, pg] of CASES) {
   const ms = await upload([name]);
   const [c] = await cards();
-  report(c.state === "ok" && c.empty === BLANK.join(","), `${name}: 빈칸 [${c.empty}] (기대 [${BLANK}]) ${ms}ms`);
-  if (process.env.SHOTS && name === "p1-tilted") await page.screenshot({ path: path.join(process.env.SHOTS, "cut-p1.png"), fullPage: true });
+  const want = local(BLANK, pg);
+  report(c.state === "ok" && c.auto === pg && c.empty === want, `${name}: 장 ${c.auto}, 빈칸 [${c.empty}] (기대 장 ${pg}, 빈칸 [${want}]) ${ms}ms`);
 }
 {
   const ms = await upload(["bad-cropped"]);
   const [c] = await cards();
   report(c.state === "error", `bad-cropped: ${c.state} (기대 모서리 못 찾음) ${ms}ms`);
 }
-{
-  const ms = await upload(["rw-tilted"]);
+for (const pg of RW_PAGES) {
+  const ms = await upload([`rw-p${pg}`]);
   const [c] = await cards();
-  report(c.state === "ok" && c.cuts === REWRITE.join(","), `다시 쓰기 종이: 잘린 칸 [${c.cuts}] (기대 [${REWRITE}]) ${ms}ms`);
-  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "cut-rw.png"), fullPage: true });
+  const want = local(REWRITE, pg);
+  report(c.state === "ok" && c.auto === pg && c.cuts === want, `다시 쓰기 종이 ${pg}장: 잘린 칸 [${c.cuts}] (기대 [${want}]) ${ms}ms`);
 }
 {
-  const ms = await upload(["p1-straight", "rw-tilted"]);
+  const files = ["p3-tilted", "p1-straight", ...RW_PAGES.map((p) => `rw-p${p}`), "p2-tilted"];
+  const ms = await upload(files);
   const got = (await cards()).map((c) => c.auto).join(",");
+  const want = [3, 1, ...RW_PAGES, 2].join(",");
   const note = await page.$eval("#save-note", (e) => e.textContent);
-  report(got === "1,1" && /1장이 두 번/.test(note), `양식 + 다시 쓰기 종이 한꺼번에: 장 [${got}], 안내 "${note.slice(0, 40)}…" ${ms}ms`);
+  report(got === want && /두 번 이상/.test(note), `양식 3장 + 다시 쓰기 종이 한꺼번에: 장 [${got}] (기대 [${want}]) ${ms}ms`);
 }
 console.log(requests.length ? `FAIL 외부 요청 발생: ${requests}` : "OK   외부로 나간 요청 없음");
 await browser.close();

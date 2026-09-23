@@ -22,35 +22,46 @@ export const REWRITE = ["가", "날", "씨", "좋", "0", "?"];
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ deviceScaleFactor: 3, viewport: { width: 900, height: 1200 } });
 
-// 칸 가운데에 가짜 손글씨(다른 글꼴, 크기·위치·기울기 제각각)를 쓴다
-async function fill(html, blank, seed0, file) {
+// 칸 가운데에 가짜 손글씨(다른 글꼴, 크기·위치·기울기 제각각)를 쓰고, 장마다 그림으로 저장한다
+const PER = L.cols * L.rows;
+async function fill(html, blank, seed0, prefix) {
   await page.setContent(html);
-  await page.evaluate(({ blank, seed0, chars }) => {
+  const pages = await page.evaluate(({ blank, seed0, chars, per }) => {
     document.querySelector(".guide").style.display = "none";
-    const svg = document.querySelector(".sheet");
     let seed = seed0;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (const g of svg.querySelectorAll("g.cell")) {
-      const i = +g.dataset.i;
-      if (g.dataset.on !== "1" || blank.includes(i)) continue;
-      const r = g.querySelector("rect"), x = +r.getAttribute("x"), y = +r.getAttribute("y"), s = +r.getAttribute("width");
-      const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      const fx = x + s / 2 + (rnd() - 0.5) * 1.2, fy = y + s * 0.78 + (rnd() - 0.5) * 1.2;
-      t.setAttribute("x", fx); t.setAttribute("y", fy); t.setAttribute("text-anchor", "middle");
-      t.setAttribute("font-size", String(6.2 + rnd() * 1.6)); t.setAttribute("fill", "#1b1b22");
-      t.setAttribute("transform", `rotate(${(rnd() - 0.5) * 8} ${fx} ${fy})`);
-      t.style.fontFamily = "'WenQuanYi Zen Hei Sharp', serif";
-      t.textContent = chars[i];
-      svg.append(t);
+    const nos = [];
+    for (const svg of document.querySelectorAll(".sheet")) {
+      const pageNo = +[...svg.querySelectorAll("text")].find((t) => /^\d+ \/ \d+$/.test(t.textContent)).textContent.split(" ")[0];
+      nos.push(pageNo);
+      for (const g of svg.querySelectorAll("g.cell")) {
+        const i = (pageNo - 1) * per + +g.dataset.i;
+        if (g.dataset.on !== "1" || blank.includes(i)) continue;
+        const r = g.querySelector("rect"), x = +r.getAttribute("x"), y = +r.getAttribute("y"), s = +r.getAttribute("width");
+        const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        const fx = x + s / 2 + (rnd() - 0.5) * 2, fy = y + s * 0.78 + (rnd() - 0.5) * 2;
+        t.setAttribute("x", fx); t.setAttribute("y", fy); t.setAttribute("text-anchor", "middle");
+        t.setAttribute("font-size", String(s * (0.56 + rnd() * 0.14))); t.setAttribute("fill", "#1b1b22");
+        t.setAttribute("transform", `rotate(${(rnd() - 0.5) * 8} ${fx} ${fy})`);
+        t.style.fontFamily = "'WenQuanYi Zen Hei Sharp', serif";
+        t.textContent = chars[i];
+        svg.append(t);
+      }
     }
-  }, { blank, seed0, chars: CHARS });
-  await page.locator(".page").first().screenshot({ path: file });
+    return nos;
+  }, { blank, seed0, chars: CHARS, per: PER });
+  const files = {};
+  for (let k = 0; k < pages.length; k++) {
+    files[pages[k]] = path.join(out, `${prefix}-p${pages[k]}.png`);
+    await page.locator(".page").nth(k).screenshot({ path: files[pages[k]] });
+  }
+  return files;
 }
 
-const sheet = path.join(out, "sheet.png"), sheetRw = path.join(out, "sheet-rewrite.png");
-await fill(sheetDocument(L, null, "손글씨 모으기 양식"), BLANK, 97, sheet);
+const sheets = await fill(sheetDocument(L, null, "손글씨 모으기 양식"), BLANK, 97, "sheet");
 const active = new Set(REWRITE.map((c) => CHARS.indexOf(c)));
-await fill(sheetDocument(L, active, `다시 쓰기 종이 (${REWRITE.length}자)`), [], 555, sheetRw);
+const rw = await fill(sheetDocument(L, active, `다시 쓰기 종이 (${REWRITE.length}자)`), [], 555, "rewrite");
+const sheet = sheets[1];
 
 // 사진처럼 만들기: 바닥 위에 종이를 놓고 기울이고, 한쪽을 어둡게
 const photo = await browser.newPage({ viewport: { width: 1500, height: 2000 } });
@@ -83,8 +94,11 @@ const cases = {
   "hard-bigphoto": [sheet, { ...base, w: 1200, tf: "rotate(-3deg)", scale: 2, noise: 0.3, q: 75 }],
   // 모서리 하나가 사진 밖으로 잘린 경우: 잘못 자르지 말고 "찾지 못함"이라고 해야 한다
   "bad-cropped": [sheet, { ...base, bg: "#555", w: 1400, tf: "rotate(88deg)" }],
-  "rw-tilted": [sheetRw, { ...base, bg: "#5b4b3c", w: 1200, tf: "rotateX(8deg) rotate(6deg)" }],
+  "p2-tilted": [sheets[2], { ...base, bg: "#404a52", w: 1200, tf: "rotateX(-9deg) rotate(7deg)", shade: "linear-gradient(60deg, rgba(0,0,0,.2), rgba(0,0,0,0) 50%)" }],
+  "p3-tilted": [sheets[3], { ...base, w: 1180, tf: "rotateY(9deg) rotate(-6deg)" }],
 };
+// 다시 쓰기 종이: 담은 글자가 있는 장만 나온다
+for (const [n, f] of Object.entries(rw)) cases[`rw-p${n}`] = [f, { ...base, bg: "#5b4b3c", w: 1200, tf: `rotateX(8deg) rotate(${4 + +n}deg)` }];
 for (const [name, [src, t]] of Object.entries(cases)) await makePhoto(src, path.join(out, name + ".jpg"), t);
 fs.copyFileSync(path.join(out, "p1-tilted.jpg"), path.join(root, "cutter", "sample.jpg"));
 await browser.close();

@@ -27,10 +27,10 @@ async function open(profile) {
 }
 const num = (page, id) => page.$eval("#" + id, (e) => +e.textContent);
 // 사진을 넣고, exclude에 적은 글자는 눌러서 뺀 뒤 모음에 넣는다
-async function addPhoto(page, name, exclude = []) {
+async function addPhoto(page, names, exclude = []) {
   await page.click("#tab-add");
   await page.evaluate(() => { document.body.dataset.done = ""; });
-  await page.setInputFiles("#file", photo(name));
+  await page.setInputFiles("#file", [].concat(names).map(photo));
   await page.waitForFunction(() => document.body.dataset.done && document.body.dataset.done !== "");
   for (const ch of exclude) {
     await page.locator("article.photo details").first().evaluate((d) => { d.open = true; });
@@ -42,10 +42,10 @@ async function addPhoto(page, name, exclude = []) {
 }
 const rewrite = (page) => page.evaluate(() => document.body.dataset.rewrite);
 
-// 1) 양식 한 장: '가', '각'은 마음에 안 들어서 빼고 넣는다 (294칸 중 4칸은 빈칸)
+// 1) 양식 3장을 한꺼번에: '가', '각'은 마음에 안 들어서 빼고 넣는다 (294칸 중 4칸은 빈칸)
 let { ctx, page } = await open("first");
 check(await num(page, "n-got") === 0, "처음에는 모인 글자 0");
-await addPhoto(page, "p1-tilted", ["가", "각"]);
+await addPhoto(page, ["p1-tilted", "p2-tilted", "p3-tilted"], ["가", "각"]);
 check(await num(page, "n-got") === 288, `양식을 넣고 두 자를 빼면 모인 글자 288 (실제 ${await num(page, "n-got")})`);
 check(await rewrite(page) === "가각", `뺀 글자는 '다시 쓸 글자'에 담김: [${await rewrite(page)}]`);
 
@@ -58,7 +58,7 @@ check(/^rewrite-sheet-\d{4}-\d\d-\d\d\.html$/.test(dlRw.suggestedFilename()) && 
   `다시 쓸 종이: ${dlRw.suggestedFilename()}, 쓸 칸 ${(rwHtml.match(/data-on="1"/g) || []).length}개`);
 
 // 3) 다시 쓰기 종이 사진(가 날 씨 좋 0 ?)을 넣는다: '가'는 새로 모이고, 나머지는 후보가 된다
-await addPhoto(page, "rw-tilted");
+await addPhoto(page, fs.readdirSync(path.join(root, "tests", "photos")).filter((f) => /^rw-p\d\.jpg$/.test(f)).map((f) => f.replace(".jpg", "")));
 check(await num(page, "n-got") === 289, `다시 쓰기 종이를 넣은 뒤 모인 글자 289 (실제 ${await num(page, "n-got")})`);
 check(await num(page, "n-choice") === 5, `고를 글자 5 (실제 ${await num(page, "n-choice")})`);
 check(await rewrite(page) === "각", `새로 모인 '가'는 다시 쓸 목록에서 빠짐: [${await rewrite(page)}]`);
