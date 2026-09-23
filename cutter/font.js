@@ -130,8 +130,10 @@ function inkFill(alpha, b) { // 잉크 상자 안에서 잉크가 차지하는 �
 const HAN = { size: 640, cy: 345, max: 900 }; // 한글 보통 크기(상자 넓이의 제곱근), 무게중심 높이, 가장 긴 변 상한
 const FILL_MAX = 0.42;                          // 이보다 잉크가 빽빽하면 굵게 하지 않는다
 // 묶음별 보통 크기: {hand: {all, c:[6]}, ai: {...}, even: 0~1}. 글꼴을 만들기 전에 setSizeStats로 정한다
+// prop: 비례 폭(글자마다 잉크 폭 + 양옆 여백) / false면 모든 한글 폭 1000
 let SIZE_STATS = null;
 function setSizeStats(st) { SIZE_STATS = st; }
+const PROP = { side: 70, min: 420 }; // 비례 폭일 때 양옆 여백과 가장 좁은 폭 (글꼴 단위)
 async function measureSizes(glyphs) {
   const by = [[], [], [], [], [], []], all = [];
   for (const g of glyphs) {
@@ -292,11 +294,18 @@ function placeGlyph(ch, alpha, s0, smooth = 0) {
   const b = st.b, bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch), s = s0 / (alpha.k || 1);
   let ox, oy, adv; // 글꼴 x = (px - b.x0) * s + ox, 글꼴 y = oy - (py - b.y0) * s
   if (kind === "hangul" || kind === "jamo") {
-    // 무게중심을 글자 폭 가운데와 정해진 높이에 둔다: 모양이 들쭉날쭉해도 글줄이 흔들리지 않는다
-    adv = EM;
-    ox = EM / 2 - (st.mx - b.x0) * s;
-    ox = Math.min(Math.max(ox, 30), Math.max(30, EM - 30 - bw * s)); // 옆 글자 자리로 넘치지 않게
+    // 높이: 무게중심을 정해진 높이에 둔다 (모양이 들쭉날쭉해도 글줄이 흔들리지 않는다)
     oy = HAN.cy + (st.my - b.y0) * s;
+    if (SIZE_STATS && SIZE_STATS.prop) {
+      // 비례 폭: 잉크 폭에 양옆 여백을 더한다. 아주 좁은 글자(이, 1 …)는 가운데에 두고 최소 폭을 준다
+      adv = Math.round(Math.max(bw * s + PROP.side * 2, PROP.min));
+      ox = (adv - bw * s) / 2;
+    } else {
+      // 고정 폭: 무게중심을 글자 폭 가운데에
+      adv = EM;
+      ox = EM / 2 - (st.mx - b.x0) * s;
+      ox = Math.min(Math.max(ox, 30), Math.max(30, EM - 30 - bw * s)); // 옆 글자 자리로 넘치지 않게
+    }
   } else if (kind === "tall") {
     const side = 70;
     adv = Math.round(bw * s + side * 2);

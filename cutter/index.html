@@ -329,6 +329,9 @@
         <input id="pv-weight" type="range" min="60" max="160" step="5" value="100">
         <span class="hint">100%는 직접 쓴 글자들의 보통 굵기입니다. 모든 글자를 같은 굵기로 맞춥니다. 받는 글꼴 파일에도 그대로 들어갑니다.</span>
       </label>
+      <div class="row">
+        <label class="check" for="pv-prop"><input id="pv-prop" type="checkbox" checked> 비례 폭 (글자마다 폭이 달라 좁은 글자 옆 간격이 줄어듭니다)</label>
+      </div>
       <label class="field" for="pv-size-even">크기 고르게: <span id="pv-size-even-val"></span>
         <input id="pv-size-even" type="range" min="0" max="100" step="10" value="50">
         <span class="hint">0%는 쓴 크기 그대로, 100%는 같은 모양 묶음(예: 받침 있는 글자끼리)을 모두 같은 크기로 맞춥니다. 글자 모양과 기울기는 그대로 둡니다. 글자는 무게중심을 한 줄에 맞춰 놓습니다.</span>
@@ -1021,8 +1024,10 @@ function inkFill(alpha, b) { // 잉크 상자 안에서 잉크가 차지하는 �
 const HAN = { size: 640, cy: 345, max: 900 }; // 한글 보통 크기(상자 넓이의 제곱근), 무게중심 높이, 가장 긴 변 상한
 const FILL_MAX = 0.42;                          // 이보다 잉크가 빽빽하면 굵게 하지 않는다
 // 묶음별 보통 크기: {hand: {all, c:[6]}, ai: {...}, even: 0~1}. 글꼴을 만들기 전에 setSizeStats로 정한다
+// prop: 비례 폭(글자마다 잉크 폭 + 양옆 여백) / false면 모든 한글 폭 1000
 let SIZE_STATS = null;
 function setSizeStats(st) { SIZE_STATS = st; }
+const PROP = { side: 70, min: 420 }; // 비례 폭일 때 양옆 여백과 가장 좁은 폭 (글꼴 단위)
 async function measureSizes(glyphs) {
   const by = [[], [], [], [], [], []], all = [];
   for (const g of glyphs) {
@@ -1183,11 +1188,18 @@ function placeGlyph(ch, alpha, s0, smooth = 0) {
   const b = st.b, bw = b.x1 - b.x0, bh = b.y1 - b.y0, kind = kindOf(ch), s = s0 / (alpha.k || 1);
   let ox, oy, adv; // 글꼴 x = (px - b.x0) * s + ox, 글꼴 y = oy - (py - b.y0) * s
   if (kind === "hangul" || kind === "jamo") {
-    // 무게중심을 글자 폭 가운데와 정해진 높이에 둔다: 모양이 들쭉날쭉해도 글줄이 흔들리지 않는다
-    adv = EM;
-    ox = EM / 2 - (st.mx - b.x0) * s;
-    ox = Math.min(Math.max(ox, 30), Math.max(30, EM - 30 - bw * s)); // 옆 글자 자리로 넘치지 않게
+    // 높이: 무게중심을 정해진 높이에 둔다 (모양이 들쭉날쭉해도 글줄이 흔들리지 않는다)
     oy = HAN.cy + (st.my - b.y0) * s;
+    if (SIZE_STATS && SIZE_STATS.prop) {
+      // 비례 폭: 잉크 폭에 양옆 여백을 더한다. 아주 좁은 글자(이, 1 …)는 가운데에 두고 최소 폭을 준다
+      adv = Math.round(Math.max(bw * s + PROP.side * 2, PROP.min));
+      ox = (adv - bw * s) / 2;
+    } else {
+      // 고정 폭: 무게중심을 글자 폭 가운데에
+      adv = EM;
+      ox = EM / 2 - (st.mx - b.x0) * s;
+      ox = Math.min(Math.max(ox, 30), Math.max(30, EM - 30 - bw * s)); // 옆 글자 자리로 넘치지 않게
+    }
   } else if (kind === "tall") {
     const side = 70;
     adv = Math.round(bw * s + side * 2);
@@ -1983,7 +1995,7 @@ async function ensureSizeStats() {
     const aiSample = aiAll.filter((_, i) => i % step === 0).map((g) => ({ char: g.char, png: g.png }));
     sizeBase = { version: colVersion, hand: await measureSizes(own), ai: aiSample.length ? await measureSizes(aiSample) : null };
   }
-  setSizeStats({ hand: sizeBase.hand, ai: sizeBase.ai, even: +$("pv-size-even").value / 100 });
+  setSizeStats({ hand: sizeBase.hand, ai: sizeBase.ai, even: +$("pv-size-even").value / 100, prop: $("pv-prop").checked });
 }
 // 획 굵기 고르게: 직접 쓴 한글의 보통 굵기 × '굵기' 막대 비율 (끄면 0)
 let evenBase = { key: "", value: 0 };
@@ -1999,7 +2011,7 @@ async function evenTarget() {
 async function placeMany(list, onProgress) {
   await ensureSizeStats();
   const even = await evenTarget(), smooth = +$("pv-smooth").value / 100, sizeEven = $("pv-size-even").value;
-  const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth + "|" + sizeEven;
+  const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth + "|" + sizeEven + "|" + $("pv-prop").checked;
   const todo = list.filter((g) => !placedCache.has(key(g)));
   // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
   for (let i = 0; i < todo.length; i += 400) {
@@ -2022,7 +2034,7 @@ function fontSources(aiFilter) {
 }
 async function ensureFont() {
   const textAI = new Set([...$("pv-text").value].filter((c) => col.ai.has(c)));
-  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${$("pv-size-even").value}|${[...textAI].sort().join("")}`;
+  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${$("pv-size-even").value}|${$("pv-prop").checked}|${[...textAI].sort().join("")}`;
   if (pv.key === key && pv.family) return;
   if (pv.building) { await pv.building; return ensureFont(); }
   pv.building = (async () => {
@@ -2236,6 +2248,7 @@ $("pv-weight").addEventListener("input", () => { showWeight(); clearTimeout(pvTi
 const showSizeEven = () => { $("pv-size-even-val").textContent = $("pv-size-even").value + "%"; };
 showSizeEven();
 $("pv-size-even").addEventListener("input", () => { showSizeEven(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
+$("pv-prop").addEventListener("change", refreshPreview);
 $("pv-hard").addEventListener("click", () => { $("pv-text").value = "뺄 를 꽐 뷁 쀍 똠 햏 읽 닭 앉 없 짧 넓 흙 뚫 괜 췌 뭘\n뺄셈을 틀리지 말고 꽐꽐 흐르는 물처럼"; schedulePreview(); });
 const showSmooth = () => { $("pv-smooth-val").textContent = +$("pv-smooth").value ? $("pv-smooth").value + "%" : "끔"; };
 showSmooth();

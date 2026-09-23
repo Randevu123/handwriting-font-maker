@@ -594,7 +594,7 @@ async function ensureSizeStats() {
     const aiSample = aiAll.filter((_, i) => i % step === 0).map((g) => ({ char: g.char, png: g.png }));
     sizeBase = { version: colVersion, hand: await measureSizes(own), ai: aiSample.length ? await measureSizes(aiSample) : null };
   }
-  setSizeStats({ hand: sizeBase.hand, ai: sizeBase.ai, even: +$("pv-size-even").value / 100 });
+  setSizeStats({ hand: sizeBase.hand, ai: sizeBase.ai, even: +$("pv-size-even").value / 100, prop: $("pv-prop").checked });
 }
 // 획 굵기 고르게: 직접 쓴 한글의 보통 굵기 × '굵기' 막대 비율 (끄면 0)
 let evenBase = { key: "", value: 0 };
@@ -610,7 +610,7 @@ async function evenTarget() {
 async function placeMany(list, onProgress) {
   await ensureSizeStats();
   const even = await evenTarget(), smooth = +$("pv-smooth").value / 100, sizeEven = $("pv-size-even").value;
-  const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth + "|" + sizeEven;
+  const key = (g) => g.char + hash(g.png) + "|" + even + "|" + smooth + "|" + sizeEven + "|" + $("pv-prop").checked;
   const todo = list.filter((g) => !placedCache.has(key(g)));
   // 한 번에 400자씩 (직접 쓴 글자 308자가 한 묶음에 들어가야 마침표·쉼표 크기가 한글과 맞는다)
   for (let i = 0; i < todo.length; i += 400) {
@@ -633,7 +633,7 @@ function fontSources(aiFilter) {
 }
 async function ensureFont() {
   const textAI = new Set([...$("pv-text").value].filter((c) => col.ai.has(c)));
-  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${$("pv-size-even").value}|${[...textAI].sort().join("")}`;
+  const key = `${colVersion}|${useAI()}|${$("pv-even").checked ? $("pv-weight").value : "off"}|${$("pv-smooth").value}|${$("pv-size-even").value}|${$("pv-prop").checked}|${[...textAI].sort().join("")}`;
   if (pv.key === key && pv.family) return;
   if (pv.building) { await pv.building; return ensureFont(); }
   pv.building = (async () => {
@@ -847,6 +847,7 @@ $("pv-weight").addEventListener("input", () => { showWeight(); clearTimeout(pvTi
 const showSizeEven = () => { $("pv-size-even-val").textContent = $("pv-size-even").value + "%"; };
 showSizeEven();
 $("pv-size-even").addEventListener("input", () => { showSizeEven(); clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 300); });
+$("pv-prop").addEventListener("change", refreshPreview);
 $("pv-hard").addEventListener("click", () => { $("pv-text").value = "뺄 를 꽐 뷁 쀍 똠 햏 읽 닭 앉 없 짧 넓 흙 뚫 괜 췌 뭘\n뺄셈을 틀리지 말고 꽐꽐 흐르는 물처럼"; schedulePreview(); });
 const showSmooth = () => { $("pv-smooth-val").textContent = +$("pv-smooth").value ? $("pv-smooth").value + "%" : "끔"; };
 showSmooth();
