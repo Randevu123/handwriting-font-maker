@@ -53,7 +53,8 @@ check(miss === "감뷁", `없는 글자는 따로 표시됨: [${miss}] / ${await
 if (process.env.SHOTS) await page.locator("#pv-out").screenshot({ path: path.join(process.env.SHOTS, "pv-missing.png") });
 
 // 영문(4장은 넣지 않음)은 나눔손글씨 붓으로, 기호는 손글씨로 채워져 빠진 글자가 없다
-await page.fill("#pv-text", "Hello World (2026)! #1 ‘글씨’ “손” 50% @home");
+// (사진에서 일부러 비운 # “ 는 넣지 않는다)
+await page.fill("#pv-text", "Hello World (2026)! &1 ‘글씨’ [손] 50% @home");
 await page.dispatchEvent("#pv-text", "input");
 await page.waitForFunction(() => document.body.dataset.pvReady && document.body.dataset.pvMissing === "2", null, { timeout: 60000 });
 check(/나눔손글씨 붓 영문 52자/.test(await page.$eval("#pv-status", (e) => e.textContent)), "영문을 안 쓰면 나눔손글씨 붓 영문 52자로 채움, 기호는 모두 손글씨 (비운 '2'만 빠짐)");

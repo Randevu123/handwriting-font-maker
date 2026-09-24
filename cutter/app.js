@@ -991,11 +991,11 @@ function rvShow() {
 }
 // 고치기 창을 검수용으로 꾸민다 (openEditor에서 부른다)
 function rvDecorate(iss) {
-  const n = rv.list.length, g = rv.list[rv.i].g;
   $("ed-rv").hidden = !iss; $("rv-ok").hidden = !iss;
   $("rv-erase").hidden = !iss || !iss.some((it) => it.erasable);
   $("ed-save-t").textContent = iss ? "저장하고 다음" : "저장";
-  if (!iss) return;
+  if (!iss) return; // 검수가 아닐 때(보통 고치기)는 검수 목록을 보지 않는다
+  const n = rv.list.length, g = rv.list[rv.i].g;
   $("rv-mode").textContent = rvModeName();
   $("rv-prog").style.width = `${Math.round((rv.i / Math.max(n, 1)) * 100)}%`;
   $("rv-count").textContent = `${rv.i + 1} / ${n}`;
