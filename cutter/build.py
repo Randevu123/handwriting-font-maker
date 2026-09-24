@@ -6,6 +6,7 @@ app.html(화면 틀)에 cut.js(자르기 계산), font.js(글꼴 만들기), ai.
 인터넷 없이 혼자 열리는 파일 하나로 만든다.
 """
 import base64
+import json
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -21,6 +22,9 @@ out = out.replace("/*APP_JS*/", (HERE / "app.js").read_text(encoding="utf-8"))
 layout = (HERE.parent / "form" / "layout.json").read_text(encoding="utf-8")
 sample = HERE / "sample.jpg"
 data = ("data:image/jpeg;base64," + base64.b64encode(sample.read_bytes()).decode()) if sample.exists() else ""
+# 코랩 노트북(글자 그대로의 JSON 문자열). 스크립트 안이라 "</"는 "<\/"로 바꾼다
+nb = HERE.parent / "ai" / "finetune_colab.ipynb"
+out = out.replace("/*COLAB*/null", json.dumps(nb.read_text(encoding="utf-8"), ensure_ascii=False).replace("</", "<\\/") if nb.exists() else "null")
 out = out.replace("/*LAYOUT*/null", layout).replace('"/*SAMPLE*/"', f'"{data}"')
 assert "/*" + "CUT_JS" not in out and "/*" + "LAYOUT" not in out
 (HERE / "index.html").write_text(out, encoding="utf-8")

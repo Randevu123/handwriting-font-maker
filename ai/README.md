@@ -38,3 +38,17 @@ python3 ai/build_web_model.py --dmfont dmfont --ckpt korean-handwriting.pth \
 2. `python3 ai/generate.py 백업.json --dmfont dmfont --ckpt korean-handwriting.pth --out ai-glyphs.json --preview preview.png`
    - 그래픽 카드 없이 CPU 4개로 약 15분 (10,895자)
 3. 글자 모음 화면 → 백업 → 백업 파일 고르기 → `ai-glyphs.json`
+
+## 방법 3: 내 글씨로 AI를 더 학습시키기 (무료 구글 코랩 GPU, 품질이 더 좋음)
+방법 1·2는 미리 학습된 AI가 내 글씨를 보고 흉내만 낸다. 이 방법은 먼저 AI를 내 글씨로 더 학습시킨다.
+이 과정은 백업 파일(잘라 낸 글자 그림)을 구글 코랩 서버로 올린다. 사진은 올리지 않는다.
+1. 글자 모음 화면 → 백업 → 백업 파일 저장
+2. 'AI로 채우기' 화면 → 'AI 글자가 아쉬우면' → '코랩 노트북 파일 받기' (`ai/finetune_colab.ipynb`와 같은 파일)
+3. colab.research.google.com → 파일 → 노트북 업로드 → 런타임 유형 T4 GPU → 모두 실행 → 백업 파일 고르기
+4. 받아진 `ai-glyphs-finetuned.json`을 백업 → 백업 파일 고르기로 넣는다 (손으로 고친 AI 글자는 그대로)
+
+- `ai/finetune.py`: 본보기 한 글자를 빼고 나머지 본보기로 만든 조각 기억만으로 그 글자를 그리게 하며, 그리는 부분(decoder)과 고정 조각 기억을 학습한다. 조각 모양을 읽는 부분(encoder)은 그대로 둔다
+  - 본보기의 10%는 학습에 쓰지 않고 남겨 두어 학습 전후 차이를 재고, 가장 좋았던 때의 모델로 글자를 만든다
+  - GPU가 없으면 CPU로도 돈다 (아주 느림). 직접 돌릴 때: `python3 ai/finetune.py 백업.json --dmfont dmfont --ckpt korean-handwriting.pth --out ai-glyphs-finetuned.json --preview compare.png`
+- `ai/make_colab.py`가 generate.py와 finetune.py를 넣어 노트북을 만들고, `cutter/build.py`가 그 노트북을 화면에 넣는다
+- 무료 GPU 조건: 코랩 무료는 GPU·시간을 보장하지 않는다(https://research.google.com/colaboratory/faq.html). 캐글 노트북도 주마다 무료 GPU 시간이 있다(https://www.kaggle.com/docs/efficient-gpu-usage)

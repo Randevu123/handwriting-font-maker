@@ -1,0 +1,207 @@
+"""내 손글씨로 AI를 더 학습시킨 뒤 나머지 한글을 만든다 (DM-Font 추가 학습).
+
+generate.py는 미리 학습된 AI가 내 글씨를 "보고 흉내" 내기만 한다.
+이 파일은 그 전에 AI의 그리는 부분(decoder)과 고정 조각 기억을 내 글씨로 더 학습시킨다.
+  - 학습 문제: 본보기 한 글자를 빼고, 나머지 본보기로 만든 조각 기억만으로 그 글자를 그려 보게 한다
+    (그 글자를 모르는 상태에서 내 글씨처럼 그리는 법을 익힌다)
+  - 본보기의 10%는 학습에 쓰지 않고 남겨 두어, 학습 전후로 얼마나 가까워졌는지 재고 가장 좋았던 때를 쓴다
+  - 조각 모양을 읽는 부분(encoder)은 그대로 둔다
+
+GPU가 있으면 수십 분, CPU만 있으면 여러 시간 걸린다. 무료 GPU: ai/finetune_colab.ipynb (구글 코랩)
+
+준비 (한 번만):
+  pip install torch pillow numpy sconf
+  git clone https://github.com/clovaai/dmfont
+  curl -LO https://github.com/clovaai/dmfont/releases/download/v1.0.0/korean-handwriting.pth
+
+실행:
+  python3 ai/finetune.py 백업파일.json --dmfont dmfont --ckpt korean-handwriting.pth --out ai-glyphs.json
+
+- 출력은 generate.py와 같은 형식이다. 앱의 '백업 → 백업 파일 고르기'로 불러오면 AI 글자가 바뀐다
+  (손으로 고친 AI 글자는 그대로 둔다)
+"""
+import argparse
+import json
+import random
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+
+sys.path.insert(0, str(Path(__file__).parent))
+from generate import FIRST, LAST, crop, model_image_to_png, pick_threshold, png_to_ink, to_model_image  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("backup")
+    ap.add_argument("--dmfont", required=True, help="clovaai/dmfont 소스 폴더")
+    ap.add_argument("--ckpt", required=True, help="korean-handwriting.pth")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--steps", type=int, default=2000, help="학습 횟수 (GPU 기준 2000번에 수십 분)")
+    ap.add_argument("--check", type=int, default=250, help="이만큼 학습할 때마다 남겨 둔 글자로 잰다")
+    ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--only", help="이 글자들만 만든다 (시험용)")
+    ap.add_argument("--preview", help="남겨 둔 글자의 정답·학습 전·학습 뒤를 나란히 그린 PNG")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+
+    sys.path.insert(0, str(Path(args.dmfont).resolve()))
+    from sconf import Config
+    from models import MACore
+    from datasets import kor_decompose as kor
+
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    print(f"계산 장치: {'GPU (' + torch.cuda.get_device_name(0) + ')' if dev.type == 'cuda' else 'CPU (느립니다)'}", flush=True)
+
+    backup = json.loads(Path(args.backup).read_text(encoding="utf-8"))
+    picked = {}
+    for g in backup["glyphs"]:
+        if g.get("ai"):
+            continue
+        if g["char"] not in picked or g.get("picked"):
+            picked[g["char"]] = g
+    ink = {c: crop(png_to_ink(g["png"])) for c, g in picked.items() if FIRST <= ord(c) <= LAST}
+    refs = [c for c, v in ink.items() if v is not None]
+    if len(refs) < 50:
+        sys.exit("직접 쓴 한글이 너무 적습니다 (50자 이상 필요).")
+    sides = sorted(max(ink[c].shape) for c in refs)
+    canvas = sides[int(len(sides) * 0.9)]
+    img = {c: torch.tensor(to_model_image(ink[c], canvas))[None] for c in refs}
+    comp = {c: kor.decompose(c) for c in refs}
+
+    def addr(parts):
+        return [parts[0], kor.N_CHO + parts[1], kor.N_CHO + kor.N_JUNG + parts[2]]
+
+    cfg = Config(str(Path(args.dmfont) / "cfgs" / "kor.yaml"))
+    gen = MACore(1, cfg["C"], 1, **cfg.get("g_args", {}), n_comps=kor.N_COMPONENTS, n_comp_types=3, language="kor")
+    gen.load_state_dict(torch.load(args.ckpt, map_location="cpu", weights_only=False)["generator_ema"])
+    gen.to(dev).eval()  # BN은 학습 때 통계를 그대로 쓴다 (본보기가 적어서)
+
+    # 본보기의 조각 특징 (encoder는 고정이라 한 번만 계산)
+    feat, skip = {}, {}
+    with torch.no_grad():
+        for i in range(0, len(refs), 32):
+            part = refs[i:i + 32]
+            fs = gen.component_encoder(torch.stack([img[c] for c in part]).to(dev))
+            sk = gen.component_encoder.filter_skips(fs)[0]
+            for j, c in enumerate(part):
+                feat[c], skip[c] = fs[-1][j], sk[j]
+    sum_f, sum_k, cnt = {}, {}, {}
+    for c in refs:
+        for t, a in enumerate(addr(comp[c])):
+            sum_f[a] = sum_f.get(a, 0) + feat[c][t]
+            sum_k[a] = sum_k.get(a, 0) + skip[c][t]
+            cnt[a] = cnt.get(a, 0) + 1
+
+    def memory(parts, leave_out=None):
+        """조각 기억: 그 조각이 들어간 본보기의 평균. leave_out 글자는 빼고 계산한다"""
+        fs, ks = [], []
+        for t, a in enumerate(addr(parts)):
+            n = cnt.get(a, 0) - (1 if leave_out else 0)
+            if n <= 0:
+                return None
+            f, k = sum_f[a], sum_k[a]
+            if leave_out:
+                f, k = f - feat[leave_out][t], k - skip[leave_out][t]
+            fs.append(f / n)
+            ks.append(k / n)
+        return torch.stack(fs), torch.stack(ks)
+
+    def decode(parts_list, leave=None):
+        ms = [memory(p, l) for p, l in zip(parts_list, leave or [None] * len(parts_list))]
+        ok = [i for i, m in enumerate(ms) if m is not None]
+        if not ok:
+            return ok, None
+        f = torch.stack([ms[i][0] for i in ok])
+        k = torch.stack([ms[i][1] for i in ok])
+        a = torch.tensor([addr(parts_list[i]) for i in ok], device=dev)
+        return ok, gen.decoder(gen.memory.persistent_memory(f, a), [k])
+
+    # 학습용과 확인용(10%)으로 나눈다. 빼면 조각이 사라지는 글자는 학습에 못 쓴다
+    usable = [c for c in refs if memory(comp[c], c) is not None]
+    random.shuffle(usable)
+    held = usable[:max(10, len(usable) // 10)]
+    train = [c for c in usable if c not in held]
+
+    def score():
+        with torch.no_grad():
+            ok, out = decode([comp[c] for c in held], held)
+            l1 = torch.stack([(out[j] - img[held[i]].to(dev)).abs().mean() for j, i in enumerate(ok)]).mean().item()
+        return l1, {held[i]: out[j, 0].cpu().numpy() for j, i in enumerate(ok)}
+
+    params = list(gen.decoder.parameters()) + list(gen.memory.persistent_memory.parameters())
+    for p in gen.parameters():
+        p.requires_grad_(False)
+    for p in params:
+        p.requires_grad_(True)
+    opt = torch.optim.Adam(params, lr=args.lr, betas=(0.5, 0.999))
+    first, before = score()
+    best, best_state, best_step = first, {k: v.detach().clone() for k, v in gen.state_dict().items()}, 0
+    print(f"본보기 {len(refs)}자 (학습 {len(train)}자, 확인용 {len(held)}자). 학습 전 차이 {first:.4f}", flush=True)
+    t0 = time.time()
+    for step in range(1, args.steps + 1):
+        batch = random.sample(train, min(args.batch, len(train)))
+        ok, out = decode([comp[c] for c in batch], batch)
+        loss = torch.stack([(out[j] - img[batch[i]].to(dev)).abs().mean() for j, i in enumerate(ok)]).mean()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        if step % args.check == 0 or step == args.steps:
+            now, _ = score()
+            mark = ""
+            if now < best:
+                best, best_step, mark = now, step, " (가장 좋음)"
+                best_state = {k: v.detach().clone() for k, v in gen.state_dict().items()}
+            left = (time.time() - t0) / step * (args.steps - step)
+            print(f"  {step}/{args.steps}번 학습: 확인용 글자와의 차이 {now:.4f}{mark} · 약 {left / 60:.0f}분 남음", flush=True)
+    gen.load_state_dict(best_state)
+    _, after = score()
+    print(f"학습 끝: 차이 {first:.4f} → {best:.4f} ({best_step}번째가 가장 좋음, {(1 - best / first) * 100:.0f}% 줄어듦)", flush=True)
+
+    # 나머지 한글 만들기: 모든 본보기로 조각 기억을 만든다
+    have = [set(), set(), set()]
+    for c in refs:
+        for k, v in enumerate(comp[c]):
+            have[k].add(v)
+    targets = [chr(x) for x in range(FIRST, LAST + 1)] if not args.only else list(args.only)
+    targets = [c for c in targets if c not in picked and all(v in have[k] for k, v in enumerate(kor.decompose(c)))]
+    print(f"만들 글자 {len(targets)}자", flush=True)
+    outs = {}
+    with torch.no_grad():
+        for i in range(0, len(targets), 64):
+            part = targets[i:i + 64]
+            ok, out = decode([kor.decompose(c) for c in part])
+            for j, k in enumerate(ok):
+                outs[part[k]] = out[j, 0].cpu().numpy()
+            if (i // 64) % 20 == 0:
+                print(f"  {min(i + 64, len(targets))}/{len(targets)}", flush=True)
+    t, want = pick_threshold([img[c][0].numpy() for c in refs], outs)
+    now_ms = int(time.time() * 1000)
+    glyphs = [{"char": c, "png": model_image_to_png(o, t), "page": 0, "addedAt": now_ms, "picked": True, "ai": True} for c, o in outs.items()]
+    Path(args.out).write_text(json.dumps({"format": "handwriting-font-maker-backup", "version": 1,
+                                          "createdAt": time.strftime("%Y-%m-%dT%H:%M:%S"), "ai": "dmfont-finetuned",
+                                          "finetune": {"steps": best_step, "before": round(first, 4), "after": round(best, 4)},
+                                          "glyphs": glyphs}, ensure_ascii=False), encoding="utf-8")
+    print(f"저장: {args.out} ({len(glyphs)}자, {Path(args.out).stat().st_size // 1024 // 1024}MB, 모두 {(time.time() - t0) / 60:.0f}분)", flush=True)
+
+    if args.preview:
+        from PIL import Image
+        show = list(after)[:12]
+        cell = 128
+        sheet = Image.new("L", (cell * len(show), cell * 3), 255)
+        for k, c in enumerate(show):
+            for row, arr in enumerate((img[c][0].numpy(), before[c], after[c])):
+                a = Image.fromarray((np.clip((arr + 1) / 2, 0, 1) * 255).astype(np.uint8))
+                sheet.paste(a, (k * cell, row * cell))
+        sheet.save(args.preview)
+        print(f"비교 그림: {args.preview} (윗줄 내 글씨, 가운데 학습 전 AI, 아랫줄 학습 뒤 AI: {''.join(show)})")
+
+
+if __name__ == "__main__":
+    main()

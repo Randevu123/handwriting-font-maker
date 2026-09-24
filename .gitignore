@@ -19,3 +19,4 @@ tests/photos/
 desktop/node_modules/
 desktop/dist/
 desktop/app/
+__pycache__/

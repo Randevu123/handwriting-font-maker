@@ -1082,6 +1082,14 @@ async function centerAll(btn) {
 }
 
 // ================= AI로 나머지 한글 만들기 (이 컴퓨터 안에서, ai.js) =================
+// 구글 코랩(무료 GPU)에서 AI를 내 글씨로 더 학습시키는 노트북 (ai/make_colab.py가 만들고 build.py가 넣는다)
+const COLAB_NB = /*COLAB*/null;
+$("ai-colab-save").addEventListener("click", async () => {
+  if (!COLAB_NB) return;
+  await saveFile("jachwi-finetune-colab.ipynb", COLAB_NB, "application/x-ipynb+json");
+  $("ai-colab-msg").textContent = "노트북 파일(jachwi-finetune-colab.ipynb)을 저장했습니다. 코랩에서 파일 → 노트북 업로드로 여세요.";
+});
+$("ai-colab-backup").addEventListener("click", () => showTab("backup"));
 const aiRun = { stopper: null };
 // 본보기: 직접 쓴 한글(고른 후보). 만들지 않을 글자: 직접 쓴 글자, 손으로 고친 AI 글자
 function aiInputs() {

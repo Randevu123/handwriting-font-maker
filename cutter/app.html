@@ -664,6 +664,25 @@
             <div class="ai-wall" id="ai-wall"></div>
           </div>
         </div>
+        <details class="ai-colab" id="ai-colab">
+          <summary>AI 글자가 아쉬우면: 내 글씨로 AI를 더 학습시키기 (무료, 구글 코랩)</summary>
+          <div class="stack" style="margin-top:10px">
+            <p class="hint">구글의 무료 GPU에서 AI를 내 글씨로 더 학습시킨 뒤 나머지 한글을 다시 만듭니다. 30분~1시간쯤 걸립니다.</p>
+            <ol class="tips">
+              <li>'백업과 복원'에서 백업 파일을 저장합니다.</li>
+              <li>아래 '코랩 노트북 파일 받기'를 누릅니다.</li>
+              <li>인터넷 창에서 colab.research.google.com 에 들어가 구글 계정으로 로그인하고, <b>파일 → 노트북 업로드</b>로 받은 파일을 엽니다.</li>
+              <li><b>런타임 → 런타임 유형 변경 → T4 GPU</b>를 고른 뒤 <b>런타임 → 모두 실행</b>. 중간에 백업 파일을 고르라고 나옵니다.</li>
+              <li>끝나면 받아지는 <b>ai-glyphs-finetuned.json</b>을 '백업과 복원 → 백업 파일 고르기'로 넣습니다. 손으로 고친 AI 글자는 그대로 둡니다.</li>
+            </ol>
+            <p class="hint">백업 파일(잘라 낸 글자 그림)이 구글 서버로 올라갑니다. 사진은 올라가지 않습니다. 이 프로그램 자체는 여전히 인터넷을 쓰지 않고, 올리고 받는 일은 인터넷 창에서 직접 합니다.</p>
+            <div class="row">
+              <button class="btn quiet" id="ai-colab-save" type="button">코랩 노트북 파일 받기</button>
+              <button class="btn ghost small" id="ai-colab-backup" type="button">백업 파일 저장하러 가기</button>
+            </div>
+            <p id="ai-colab-msg" class="hint" role="status"></p>
+          </div>
+        </details>
         <details id="ai-model-box">
           <summary>AI 모델 파일</summary>
           <div class="row" style="margin-top:10px">
