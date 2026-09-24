@@ -30,7 +30,9 @@ python3 ai/build_web_model.py --dmfont dmfont --ckpt korean-handwriting.pth \
   - 파이썬(32비트)으로 만든 글자와 비교해 획 테두리 픽셀이 1% 정도 다르다 (테스트: 닭 똠 뭘 뷁 쀍 췌 햏 흙)
 - 화면을 파일로 열어도(file://) 돌도록 ONNX Runtime Web의 모듈 스크립트를 보통 스크립트로 바꿔 담는다
 - 라이선스 전문은 파일 머리글(`licenses`)에 들어 있다
-  - DM-Font 저장소는 MIT이며, 그 안의 일부 모듈(modules.py)은 FUNIT(NVIDIA)에서 가져왔다고 적혀 있다. 개인 용도 밖으로 쓸 때는 원 저장소의 라이선스 안내를 확인할 것
+  - DM-Font 저장소는 MIT(NAVER)다. NOTICE에 FUNIT(NVIDIA, CC BY-NC-SA 4.0, 비상업)이 함께 적혀 있는데, 확인해 보니 FUNIT에서 온 코드는 `models/modules/modules.py`의 `weights_init` 함수 하나이고, 처음부터 학습할 때 초깃값을 정하는 데만 쓴다(`train.py`)
+  - 이 저장소는 DM-Font 코드를 담지 않는다(스크립트가 실행할 때 받아 쓴다). 모델 파일(ONNX), 화면 안 AI, generate.py, finetune.py 어디에서도 `weights_init`을 쓰지 않는다. 학습된 가중치는 NAVER가 DM-Font 저장소에 공개한 것이다
+  - 법률 판단은 아니다. 사업에 쓸 때는 전문가 검토를 받을 것
 
 ## 방법 2: 파이썬 스크립트
 이 과정은 손글씨를 스크립트를 돌리는 컴퓨터로 옮긴다.
