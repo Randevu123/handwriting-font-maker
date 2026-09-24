@@ -98,6 +98,7 @@ function about() {
     type: "info", title: "자취 정보", message: `자취 ${app.getVersion()}`,
     detail: [
       "손글씨로 나만의 글꼴을 만드는 프로그램입니다.",
+      "© 2026 자취 · Made by. 문혁재",
       "사진과 글씨는 이 컴퓨터 안에서만 처리하고, 인터넷으로 보내지 않습니다.",
       "",
       "함께 쓰는 것",

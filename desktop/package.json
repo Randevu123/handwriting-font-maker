@@ -1,11 +1,11 @@
 {
   "name": "jachwi",
   "productName": "자취",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "손글씨로 나만의 글꼴을 만드는 프로그램",
   "private": true,
   "main": "main.js",
-  "author": "자취",
+  "author": "문혁재",
   "scripts": {
     "prepare-app": "node prepare.mjs",
     "start": "node prepare.mjs && electron .",
@@ -20,7 +20,7 @@
   "build": {
     "appId": "kr.jachwi.fontmaker",
     "productName": "자취",
-    "copyright": "자취 · DM-Font(NAVER Corp., MIT) · ONNX Runtime Web(Microsoft, MIT) · 나눔손글씨 붓(OFL 1.1)",
+    "copyright": "© 2026 자취 · Made by. 문혁재 · 포함: DM-Font(NAVER Corp., MIT) · ONNX Runtime Web(Microsoft, MIT) · 나눔손글씨 붓(OFL 1.1)",
     "directories": {
       "output": "dist",
       "buildResources": "build"

@@ -511,6 +511,9 @@ function buildTTF(set, name) {
   const addName = (lang, id, str) => recs.push({ lang, id, data: utf16be(str) });
   [[1, asciiName], [2, "Regular"], [3, `${psName}-${new Date().toISOString().slice(0, 10)}`], [4, asciiName], [5, ver], [6, psName + "-Regular"]].forEach(([id, s]) => addName(0x0409, id, s));
   if (asciiName !== name) [[1, name], [2, "Regular"], [4, name]].forEach(([id, s]) => addName(0x0412, id, s));
+  // 만든 도구 표시: 제조사(8)와 설명(10). 글씨 모양은 쓴 사람의 것이므로 저작권 칸(0)에는 도구 이름을 넣지 않는다
+  addName(0x0409, 8, "Jachwi (자취)");
+  addName(0x0409, 10, "Handwriting font made with Jachwi (자취) · Made by. 문혁재");
   // 나눔손글씨 붓 영문을 넣었으면 그 저작권과 라이선스(SIL OFL 1.1)를 적는다. 이 글꼴도 OFL을 따라야 한다
   if (set.some((g) => g.fallback) && FALLBACK) {
     addName(0x0409, 0, `Latin letters from Nanum Brush Script: ${FALLBACK.copyright}`);
