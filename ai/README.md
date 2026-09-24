@@ -58,3 +58,14 @@ python3 ai/build_web_model.py --dmfont dmfont --ckpt korean-handwriting.pth \
   - GPU가 없으면 CPU로도 돈다 (아주 느림). 직접 돌릴 때: `python3 ai/finetune.py 백업.json --dmfont dmfont --ckpt korean-handwriting.pth --out ai-glyphs-finetuned.json --preview compare.png`
 - `ai/make_colab.py`가 generate.py와 finetune.py를 넣어 노트북을 만들고, `cutter/build.py`가 그 노트북을 화면에 넣는다
 - 무료 GPU 조건: 코랩 무료는 GPU·시간을 보장하지 않는다(https://research.google.com/colaboratory/faq.html). 캐글 노트북도 주마다 무료 GPU 시간이 있다(https://www.kaggle.com/docs/efficient-gpu-usage)
+
+## 다른 모델 시험: MX-Font (2026-09)
+- [MX-Font](https://github.com/clovaai/mxfont) (NAVER, ICCV 2021, MIT)의 공개 모델(`generator.pth`)은 중국어 글꼴로 학습한 것이다. 한글 학습 모델은 공개되어 있지 않다([fewshot-font-generation](https://github.com/clovaai/fewshot-font-generation)도 같음)
+- MX-Font는 만들 글자의 뼈대를 표준 글꼴에서 가져오고, 모양(스타일)만 내 글씨에서 가져온다
+- 시험: 손글씨풍 글꼴 2개를 가짜 손글씨로, 본보기 양식 한글 329자, 처음 보는 흔한 받침 글자 150자. 잉크 모양만 잘라 크기를 맞춘 뒤 겹침(IoU)
+  | 가짜 손글씨 | DM-Font(지금) | MX-Font(뼈대: WenQuanYi) | MX-Font(뼈대: NAVER 한글 source.ttf) |
+  |---|---|---|---|
+  | Gamja Flower | 0.456 | 0.284 | 0.340 |
+  | Hi Melody | 0.412 | 0.225 | 0.251 |
+- 결과: MX-Font 글자는 받침까지 반듯하지만 표준 글꼴에 가깝고 손글씨 느낌(기울기·비율)이 약하다. 공개 모델 그대로는 DM-Font보다 못하다
+- 한글로 쓰려면 한글 글꼴 수십~수백 개로 처음부터 학습해야 한다(GPU로 며칠 규모)
