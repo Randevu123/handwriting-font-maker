@@ -57,7 +57,7 @@ up = files.upload()
 BACKUP = next(iter(up))
 print("올린 파일:", BACKUP)
 """),
-        md("## 3. 학습하고 글자 만들기 (30분~1시간)\n`확인용 글자와의 차이`가 줄어들수록 내 글씨에 가까워진 것입니다."),
+        md("## 3. 학습하고 글자 만들기 (30분~1시간)\n`확인용 글자와의 모양 차이`가 줄어들수록 내 글씨에 가까워진 것입니다. 끝나면 비교 그림이 나옵니다. **아랫줄(학습 뒤)이 가운데 줄(학습 전)보다 윗줄(내 글씨)에 더 가까워 보일 때만** 4번에서 받아 넣으세요. 글씨에 따라 크게 나아지지 않을 수도 있습니다."),
         code("""
 !python finetune.py "$BACKUP" --dmfont dmfont --ckpt korean-handwriting.pth --out ai-glyphs-finetuned.json --preview compare.png
 from IPython.display import Image, display

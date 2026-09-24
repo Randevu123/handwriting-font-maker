@@ -34,14 +34,19 @@ sys.path.insert(0, str(Path(__file__).parent))
 from generate import FIRST, LAST, crop, model_image_to_png, pick_threshold, png_to_ink, to_model_image  # noqa: E402
 
 
+def ink_of(arr, t):
+    """모델 출력(-1~1)을 앱과 같은 방법으로 잉크 세기(0~1)로 바꾼다 (generate.model_image_to_png와 같은 식)"""
+    return np.clip((t + 0.1 - np.clip((arr + 1) / 2, 0, 1)) / 0.2, 0, 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("backup")
     ap.add_argument("--dmfont", required=True, help="clovaai/dmfont 소스 폴더")
     ap.add_argument("--ckpt", required=True, help="korean-handwriting.pth")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--steps", type=int, default=2000, help="학습 횟수 (GPU 기준 2000번에 수십 분)")
-    ap.add_argument("--check", type=int, default=250, help="이만큼 학습할 때마다 남겨 둔 글자로 잰다")
+    ap.add_argument("--steps", type=int, default=1000, help="학습 횟수. 가장 좋았던 때의 모델을 쓴다")
+    ap.add_argument("--check", type=int, default=50, help="이만큼 학습할 때마다 남겨 둔 글자로 잰다")
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--only", help="이 글자들만 만든다 (시험용)")
@@ -129,11 +134,21 @@ def main():
     held = usable[:max(10, len(usable) // 10)]
     train = [c for c in usable if c not in held]
 
+    ref_model = [img[c][0].numpy() for c in refs]
+
     def score():
+        """확인용 글자와의 모양 차이 (0~1, 작을수록 비슷함).
+        앱처럼 획 굵기를 내 글씨에 맞춘 뒤(밝기 기준) 잉크 자리가 겹치지 않는 비율(1 - IoU)을 잰다.
+        회색으로 흐릿하게 그려 점수만 좋아지는 것을 막으려고 그냥 밝기 차이(L1)는 쓰지 않는다"""
         with torch.no_grad():
             ok, out = decode([comp[c] for c in held], held)
-            l1 = torch.stack([(out[j] - img[held[i]].to(dev)).abs().mean() for j, i in enumerate(ok)]).mean().item()
-        return l1, {held[i]: out[j, 0].cpu().numpy() for j, i in enumerate(ok)}
+        outs = {held[i]: out[j, 0].cpu().numpy() for j, i in enumerate(ok)}
+        t, _ = pick_threshold(ref_model, outs)
+        ious = []
+        for c, o in outs.items():
+            a, b = ink_of(o, t) > 0.5, img[c][0].numpy() < 0
+            ious.append((a & b).sum() / max(1, (a | b).sum()))
+        return 1 - float(np.mean(ious)), outs, t
 
     params = list(gen.decoder.parameters()) + list(gen.memory.persistent_memory.parameters())
     for p in gen.parameters():
@@ -141,9 +156,9 @@ def main():
     for p in params:
         p.requires_grad_(True)
     opt = torch.optim.Adam(params, lr=args.lr, betas=(0.5, 0.999))
-    first, before = score()
+    first, before, t_before = score()
     best, best_state, best_step = first, {k: v.detach().clone() for k, v in gen.state_dict().items()}, 0
-    print(f"본보기 {len(refs)}자 (학습 {len(train)}자, 확인용 {len(held)}자). 학습 전 차이 {first:.4f}", flush=True)
+    print(f"본보기 {len(refs)}자 (학습 {len(train)}자, 확인용 {len(held)}자). 학습 전 모양 차이 {first:.3f}", flush=True)
     t0 = time.time()
     for step in range(1, args.steps + 1):
         batch = random.sample(train, min(args.batch, len(train)))
@@ -153,16 +168,16 @@ def main():
         loss.backward()
         opt.step()
         if step % args.check == 0 or step == args.steps:
-            now, _ = score()
+            now, _, _ = score()
             mark = ""
             if now < best:
                 best, best_step, mark = now, step, " (가장 좋음)"
                 best_state = {k: v.detach().clone() for k, v in gen.state_dict().items()}
             left = (time.time() - t0) / step * (args.steps - step)
-            print(f"  {step}/{args.steps}번 학습: 확인용 글자와의 차이 {now:.4f}{mark} · 약 {left / 60:.0f}분 남음", flush=True)
+            print(f"  {step}/{args.steps}번 학습: 확인용 글자와의 모양 차이 {now:.3f}{mark} · 약 {left / 60:.0f}분 남음", flush=True)
     gen.load_state_dict(best_state)
-    _, after = score()
-    print(f"학습 끝: 차이 {first:.4f} → {best:.4f} ({best_step}번째가 가장 좋음, {(1 - best / first) * 100:.0f}% 줄어듦)", flush=True)
+    _, after, t_after = score()
+    print(f"학습 끝: 모양 차이 {first:.3f} → {best:.3f} ({best_step}번째가 가장 좋음, {(1 - best / first) * 100:.0f}% 줄어듦)", flush=True)
 
     # 나머지 한글 만들기: 모든 본보기로 조각 기억을 만든다
     have = [set(), set(), set()]
@@ -196,8 +211,9 @@ def main():
         cell = 128
         sheet = Image.new("L", (cell * len(show), cell * 3), 255)
         for k, c in enumerate(show):
-            for row, arr in enumerate((img[c][0].numpy(), before[c], after[c])):
-                a = Image.fromarray((np.clip((arr + 1) / 2, 0, 1) * 255).astype(np.uint8))
+            # 앱에 들어갈 모양 그대로(획 굵기를 맞춘 뒤) 보여 준다
+            for row, ink in enumerate((img[c][0].numpy() < 0, ink_of(before[c], t_before), ink_of(after[c], t_after))):
+                a = Image.fromarray(((1 - ink.astype(np.float32)) * 255).astype(np.uint8))
                 sheet.paste(a, (k * cell, row * cell))
         sheet.save(args.preview)
         print(f"비교 그림: {args.preview} (윗줄 내 글씨, 가운데 학습 전 AI, 아랫줄 학습 뒤 AI: {''.join(show)})")

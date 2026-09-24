@@ -48,7 +48,11 @@ python3 ai/build_web_model.py --dmfont dmfont --ckpt korean-handwriting.pth \
 4. 받아진 `ai-glyphs-finetuned.json`을 백업 → 백업 파일 고르기로 넣는다 (손으로 고친 AI 글자는 그대로)
 
 - `ai/finetune.py`: 본보기 한 글자를 빼고 나머지 본보기로 만든 조각 기억만으로 그 글자를 그리게 하며, 그리는 부분(decoder)과 고정 조각 기억을 학습한다. 조각 모양을 읽는 부분(encoder)은 그대로 둔다
-  - 본보기의 10%는 학습에 쓰지 않고 남겨 두어 학습 전후 차이를 재고, 가장 좋았던 때의 모델로 글자를 만든다
+  - 본보기의 10%는 학습에 쓰지 않고 남겨 두어 학습 전후를 재고, 가장 좋았던 때의 모델로 글자를 만든다
+  - 재는 법: 앱처럼 획 굵기를 내 글씨에 맞춘 뒤 잉크 자리가 겹치지 않는 비율(1 - IoU). 밝기 차이(L1)는 흐릿한 회색 그림일수록 좋게 나와서 쓰지 않는다
+  - 시험 결과(본보기에 없던 글자 기준): 손글씨풍 글꼴을 가짜 손글씨로 쓴 시험은 600번에 겹침 0.43 → 0.60으로 뚜렷이 좋아졌다.
+    실제 손글씨(사진 4장, 329자)는 CPU로 400번에 모양 차이 0.729 → 0.671(8%)로 조금 좋아졌고, 글자에 따라 나빠진 것도 있었다(햏, 흙).
+    400번까지 계속 좋아지는 중이었으므로 GPU로 더 오래 학습하면 나아질 여지가 있다. 노트북의 비교 그림을 보고 넣을지 정한다
   - GPU가 없으면 CPU로도 돈다 (아주 느림). 직접 돌릴 때: `python3 ai/finetune.py 백업.json --dmfont dmfont --ckpt korean-handwriting.pth --out ai-glyphs-finetuned.json --preview compare.png`
 - `ai/make_colab.py`가 generate.py와 finetune.py를 넣어 노트북을 만들고, `cutter/build.py`가 그 노트북을 화면에 넣는다
 - 무료 GPU 조건: 코랩 무료는 GPU·시간을 보장하지 않는다(https://research.google.com/colaboratory/faq.html). 캐글 노트북도 주마다 무료 GPU 시간이 있다(https://www.kaggle.com/docs/efficient-gpu-usage)
