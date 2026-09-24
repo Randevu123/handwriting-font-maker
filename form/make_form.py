@@ -47,6 +47,15 @@ SYMBOLS = "".join(c for c in dict.fromkeys(GRIUN_SYMBOLS + EXTRA_SYMBOLS) if c n
 # 영문은 쓰지 않아도 된다 (선택). 비우면 글꼴에 나눔손글씨 붓(SIL OFL 1.1)의 영문을 넣는다
 LATIN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 REQUIRED = list(OLD + HANGUL_NEW + SYMBOLS)
+# 양식에서 특수문자 안내 글자 옆 소괄호 안에 적는 이름 (헷갈리기 쉬운 따옴표·괄호를 구분하려고)
+SYMBOL_NAMES = {
+    ".": "마침표", ",": "쉼표", "?": "물음표", "!": "느낌표", "#": "샵", "$": "달러", "%": "퍼센트",
+    "^": "캐럿", "&": "앤드", "*": "별표", "(": "여는 소괄호", ")": "닫는 소괄호", "+": "더하기",
+    "-": "빼기", "‘": "여는 작은따옴표", "’": "닫는 작은따옴표", "“": "여는 큰따옴표", "”": "닫는 큰따옴표",
+    ":": "쌍점", ";": "쌍반점", "₩": "원", "<": "왼쪽 꺾쇠", ">": "오른쪽 꺾쇠", "{": "여는 중괄호",
+    "}": "닫는 중괄호", "[": "여는 대괄호", "]": "닫는 대괄호", "/": "빗금", "~": "물결", "@": "골뱅이",
+    "♡": "하트", "☆": "별", "○": "동그라미", "'": "곧은 작은따옴표", '"': "곧은 큰따옴표", "=": "등호", "_": "밑줄",
+}
 CHARS = REQUIRED + list(LATIN)
 
 POEM = """죽는 날까지 하늘을 우러러
@@ -77,6 +86,7 @@ BLANKS = -(-len(CHARS) // PER_PAGE) * PER_PAGE - len(CHARS)
 
 def check():
     assert len(CHARS) == len(set(CHARS)), "겹치는 글자가 있음"
+    assert set(PUNCT + SYMBOLS) == set(SYMBOL_NAMES), f"이름 없는 특수문자: {set(PUNCT + SYMBOLS) ^ set(SYMBOL_NAMES)}"
     # 영문(선택)은 마지막 장에만 따로 있어서, 영문을 안 쓰면 그 장은 인쇄하지 않아도 된다
     assert len(REQUIRED) % PER_PAGE == 0, f"필수 글자 {len(REQUIRED)}개가 장을 딱 채우지 않음"
     # 초성 19 · 중성 21 · 종성 27(받침 없음 제외)이 한 번 이상 나와야 AI가 모든 한글을 만들 수 있다
@@ -118,7 +128,7 @@ if __name__ == "__main__":
     layout = {"page_w": PAGE_W, "page_h": PAGE_H, "cols": COLS, "rows": ROWS,
               "cell": CELL, "grid_x": GRID_X, "grid_y": GRID_Y,
               "mark": MARK, "mark_gap": MARK_GAP, "chars": "".join(CHARS), "optional": LATIN,
-              "blank": BLANKS}
+              "blank": BLANKS, "names": SYMBOL_NAMES}
     (HERE / "layout.json").write_text(
         json.dumps(layout, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(CHARS)}칸 + 빈 칸 {BLANKS}개, {-(-len(CHARS) // PER_PAGE)}장: layout.json, characters.md 생성")

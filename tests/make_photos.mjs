@@ -15,7 +15,7 @@ const sheetDocument = new Function("L", "active", "title", sheetJs + "\nreturn s
 const CHARS = [...L.chars];
 
 // 일부러 비워 둘 칸 번호. 자르기 결과에서 정확히 이 칸들만 빈칸이어야 한다. (마지막은 숫자 '2')
-export const BLANK = [4, 17, 33, CHARS.indexOf("2"), CHARS.indexOf("Z"), CHARS.indexOf("q")];
+export const BLANK = [4, 17, 33, CHARS.indexOf("2"), CHARS.indexOf("Z"), CHARS.indexOf("q"), CHARS.indexOf("“"), CHARS.indexOf("#")];
 // 마지막 장 빈 칸(글자 칸 뒤)에 다시 써 볼 글자: 빈 칸 첫째·둘째 칸. 나머지 빈 칸은 비워 둔다
 export const BLANK_WRITE = { [CHARS.length]: "가", [CHARS.length + 1]: "씨" };
 // 다시 쓰기 종이에 담을 글자

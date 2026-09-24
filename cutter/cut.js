@@ -26,6 +26,8 @@ const LINE_BAND = 0.55;
 // 인쇄된 선은 펜 잉크보다 옅다: 가장 진한 곳이 종이 밝기의 PRINT_DARK배보다 밝아야 인쇄된 선으로 본다
 // (실제 사진: 인쇄된 선 55~108, 펜 획 17~43, 종이 약 200. 펜 획 두께 7~14픽셀, 인쇄된 선 2~4픽셀)
 const PRINT_NEAR = 2.5, PRINT_THIN = 0.45, PRINT_DARK = 0.22;
+// 특수문자 이름(옅은 회색 #ababab)은 가장 진한 곳도 종이 밝기의 이 배수보다 밝다 (펜 잉크는 0.3 아래)
+const NAME_DARK = 0.45;
 
 
 // ---------- 사진 읽기 ----------
@@ -332,8 +334,10 @@ function cutRaw(v, thr) {
     const id = comps.length;
     let darkest = 255;
     for (let t = 0; t < cnt; t++) if (v[list[t]] < darkest) darkest = v[list[t]];
-    const pl = cnt >= 6 && !label && darkest >= paper * PRINT_DARK && printedLine(list, cnt, W, x0, y0, x1, y1, m0, m1);
-    comps.push({ cnt, inside, edge, ok: cnt >= 6 && !label && !pl, up: id });
+    // 칸 윗줄의 옅은 글씨: 특수문자 이름(소괄호 안, sheet.js가 옅은 회색으로 찍음). 펜 잉크는 이보다 훨씬 진하다
+    const name = y1 < m0 + LABEL_ZONE.h * GPX && y0 >= m0 - band && x0 >= m0 - band && darkest >= paper * NAME_DARK;
+    const pl = cnt >= 6 && !label && !name && darkest >= paper * PRINT_DARK && printedLine(list, cnt, W, x0, y0, x1, y1, m0, m1);
+    comps.push({ cnt, inside, edge, ok: cnt >= 6 && !label && !name && !pl, up: id });
     for (let t = 0; t < cnt; t++) comp[list[t]] = id;
   }
   // 칸 선을 사이에 두고 마주 보는 덩어리는 선에 끊긴 한 획이므로 한 묶음으로 본다

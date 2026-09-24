@@ -10,7 +10,8 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const L = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8"));
 const CHARS = [...L.chars];
 const PER = L.cols * L.rows;
-const BLANK = [4, 17, 33, CHARS.indexOf("2"), CHARS.indexOf("Z"), CHARS.indexOf("q")];
+// 특수문자 칸 "“"와 "#"을 비워 두어, 옅게 찍힌 이름(소괄호 안)이 글자로 잘리지 않는지도 본다
+const BLANK = [4, 17, 33, CHARS.indexOf("2"), CHARS.indexOf("Z"), CHARS.indexOf("q"), CHARS.indexOf("“"), CHARS.indexOf("#")];
 // 마지막 장 빈 칸: 첫째·둘째 칸에만 "가", "씨"를 써 두었다 (make_photos.mjs BLANK_WRITE)
 const BLANK_CELLS = Array.from({ length: L.blank || 0 }, (_, k) => CHARS.length + k);
 const EMPTY = [...BLANK, ...BLANK_CELLS.slice(2)];

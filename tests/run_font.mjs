@@ -37,7 +37,8 @@ const status = await page.$eval("#pv-status", (e) => e.textContent);
 const LAYOUT = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8"));
 // 꼭 써야 할 글자 수 (영문은 선택이라 4장은 이 테스트에서 넣지 않는다)
 const N = [...LAYOUT.chars].filter((c) => !(LAYOUT.optional || "").includes(c)).length;
-check(new RegExp(`직접 쓴 글자 ${N - 4}자`).test(status), `글꼴 만들기: ${status} (${buildMs}ms)`);
+// 사진에서 일부러 비운 필수 칸 6개 (tests/make_photos.mjs BLANK 중 영문 2칸을 뺀 것)
+check(new RegExp(`직접 쓴 글자 ${N - 6}자`).test(status), `글꼴 만들기: ${status} (${buildMs}ms)`);
 // 시험 사진에서 '2' 칸은 일부러 비워 두었으므로 '2'만 빠져 있어야 한다
 check(await page.evaluate(() => document.body.dataset.pvMissing) === "2", "'오늘 날씨가 참 좋다 2026': 일부러 비운 '2'만 기본 글꼴, 나머지는 손글씨");
 const usesFont = await page.evaluate(() => { const f = getComputedStyle(document.getElementById("pv-out")).fontFamily; return /HandPreview/.test(f) && [...document.fonts].some((x) => /HandPreview/.test(x.family) && x.status === "loaded"); });

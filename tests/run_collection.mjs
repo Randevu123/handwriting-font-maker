@@ -14,7 +14,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hfm-"));
 const LAYOUT = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "utf-8"));
 // 꼭 써야 할 글자 수 (영문은 선택이라 4장은 이 테스트에서 넣지 않는다)
 const N = [...LAYOUT.chars].filter((c) => !(LAYOUT.optional || "").includes(c)).length;
-const GOT = N - 4 - 2; // 일부러 비운 4칸, 눌러서 뺀 2자
+const GOT = N - 6 - 2; // 일부러 비운 6칸(특수문자 “ # 포함), 눌러서 뺀 2자
 let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? "OK  " : "FAIL"} ${msg}`); if (!ok) failed++; };
 const external = [];

@@ -48,6 +48,13 @@ function sheetSvg(L, pageNo, total, active, title) {
       o.push(`<path class="cross" d="M${cx} ${y + e}V${y + L.cell - e}M${x + e} ${cy}H${x + L.cell - e}" stroke="#d6d6d6" stroke-width="0.25" stroke-dasharray="1 1"/>`);
       // 안내 글자: 인쇄해도 잘 보이게 중간 회색. 사진에서는 왼쪽 위 작은 구역 안에만 있는 잉크로 보고 지운다 (cut.js LABEL_ZONE)
       if (ch) o.push(`<text class="label" x="${x + 1}" y="${y + 3.8}" font-size="3.2" fill="#6f6f6f">${sheetEsc(ch)}</text>`);
+      // 특수문자는 이름을 소괄호 안에 옅게 적는다. 칸 윗줄 안에서 끝나도록 길이에 맞춰 글자 크기를 줄인다.
+      // 옅은 색이라 사진에서는 글씨로 잡히지 않고, 잡혀도 cut.js가 칸 윗줄의 옅은 잉크로 보고 지운다
+      const nm = ch && L.names && L.names[ch];
+      if (nm) {
+        const room = L.cell - 5, fs = Math.min(2.4, room / ([...nm].length + 1.2));
+        o.push(`<text class="name" x="${x + 4.2}" y="${y + 3.5}" font-size="${fs.toFixed(2)}" fill="#ababab">(${sheetEsc(nm)})</text>`);
+      }
     } else {
       // 쓰지 않는 칸: 아주 옅은 빗금 (사진에서는 종이 바탕으로 지워진다)
       o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="#f4f4f4" stroke="#444" stroke-width="0.3"/>`);
