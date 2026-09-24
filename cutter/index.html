@@ -25,6 +25,7 @@
     --teal: #2f8f84;        /* 끝난 것 (로고 청록) */
     --teal-soft: #dcf0ec;
     --warn: #b0630b;
+    --danger: #b3261e;
     --warn-soft: #fbeedd;
     --mark: #c9432d;
     --ok: #2f8f84;
@@ -40,7 +41,7 @@
       --bg: #12161e; --side: #171c26; --surface: #1c2230; --surface-2: #202737;
       --ink: #e8ecf3; --muted: #a3acbd; --faint: #7d8698; --line: #2c3444; --line-2: #394254;
       --navy: #8fb0e0; --navy-ink: #0f1622; --accent: #f0a15c; --accent-ink: #1a1106; --accent-soft: #3a2a1b;
-      --teal: #6fcdbf; --teal-soft: #1d3633; --warn: #f2b154; --warn-soft: #3a2d18; --mark: #ff7a66; --ok: #6fcdbf;
+      --teal: #6fcdbf; --teal-soft: #1d3633; --warn: #f2b154; --warn-soft: #3a2d18; --danger: #ff8a7a; --mark: #ff7a66; --ok: #6fcdbf;
       --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
     }
   }
@@ -49,7 +50,7 @@
     --bg: #12161e; --side: #171c26; --surface: #1c2230; --surface-2: #202737;
     --ink: #e8ecf3; --muted: #a3acbd; --faint: #7d8698; --line: #2c3444; --line-2: #394254;
     --navy: #8fb0e0; --navy-ink: #0f1622; --accent: #f0a15c; --accent-ink: #1a1106; --accent-soft: #3a2a1b;
-    --teal: #6fcdbf; --teal-soft: #1d3633; --warn: #f2b154; --warn-soft: #3a2d18; --mark: #ff7a66; --ok: #6fcdbf;
+    --teal: #6fcdbf; --teal-soft: #1d3633; --warn: #f2b154; --warn-soft: #3a2d18; --danger: #ff8a7a; --mark: #ff7a66; --ok: #6fcdbf;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
   }
   * { box-sizing: border-box; }
@@ -113,6 +114,8 @@
   .btn.big { font-size: 17px; padding: 14px 24px; min-height: 52px; border-radius: 12px; }
   .btn.quiet { background: var(--surface); color: var(--ink); border-color: var(--line-2); }
   .btn.ghost { background: transparent; border-color: transparent; color: var(--navy); padding-inline: 10px; }
+  .btn.danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+  .btn.danger[data-armed="1"] { background: var(--danger); color: var(--surface); }
   .btn.small { font-size: 14px; padding: 7px 12px; min-height: 36px; border-radius: 9px; }
   .btn:disabled { opacity: .45; cursor: default; }
   .btn:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -774,6 +777,15 @@
         </section>
       </div>
       <p id="backup-msg" role="status"></p>
+      <section class="card stack" id="reset-card" style="margin-top:22px">
+        <h2>처음부터 다시 하기 (초기화)</h2>
+        <p class="hint">모은 글자, 고른 후보, AI 글자, 검수 기록을 모두 지우고 처음 상태로 돌아갑니다. 프로그램에 들어 있는 AI 모델은 지우지 않습니다. 되돌릴 수 없으니 먼저 위에서 백업 파일을 저장해 두세요.</p>
+        <p class="hint" id="reset-state" role="status"></p>
+        <div class="row">
+          <button class="btn danger" id="reset-all" type="button">초기화하기</button>
+          <button class="btn ghost small" id="reset-cancel" type="button" hidden>취소</button>
+        </div>
+      </section>
     </div>
   </main>
 </div>
@@ -2899,6 +2911,32 @@ async function loadBackup(file) {
   renderAll();
 }
 
+// 초기화: 두 번 눌러야 지운다. 들어 있는 AI 모델(따로 된 저장소)은 그대로 둔다
+function resetDisarm() {
+  const b = $("reset-all");
+  b.dataset.armed = ""; b.textContent = "초기화하기"; $("reset-cancel").hidden = true; $("reset-state").textContent = "";
+}
+async function resetAll() {
+  const b = $("reset-all");
+  if (b.dataset.armed !== "1") {
+    const count = [...col.byChar.values()].reduce((a, l) => a + l.length, 0);
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem("lastBackup") || "null"); } catch {}
+    b.dataset.armed = "1"; b.textContent = "정말 모두 지울까요? 한 번 더 누르기"; $("reset-cancel").hidden = false;
+    $("reset-state").textContent = count && (!last || count > last.count)
+      ? `주의: 아직 백업하지 않은 글자가 있습니다 (모은 글자 ${count}개, AI 글자 ${col.ai.size}자). 먼저 백업 파일을 저장하는 것을 권합니다.`
+      : `모은 글자 ${count}개와 AI 글자 ${col.ai.size}자를 지웁니다.`;
+    return;
+  }
+  b.disabled = true;
+  await tx(["glyphs", "picks"], "readwrite", (g, p) => { g.clear(); p.clear(); });
+  for (const k of ["aiReviewDone", "fontSaved", "rewrite", "lastBackup"]) { try { localStorage.removeItem(k); } catch {} }
+  rv.found = null;
+  await loadCollection();
+  renderAll();
+  resetDisarm(); b.disabled = false;
+  backupMsg("초기화했습니다. 처음부터 다시 시작할 수 있습니다.", "ok");
+}
 function backupMsg(text, kind) { const m = $("backup-msg"); m.textContent = text; m.dataset.kind = kind || ""; }
 function renderBackupState() {
   let last = null;
@@ -4390,6 +4428,8 @@ document.addEventListener("keydown", (e) => {
 });
 $("save-cuts").addEventListener("click", saveBatch);
 $("backup-save").addEventListener("click", saveBackup);
+$("reset-all").addEventListener("click", resetAll);
+$("reset-cancel").addEventListener("click", resetDisarm);
 $("backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadBackup(f); e.target.value = ""; });
 $("detail-next").addEventListener("click", () => { const c = nextChoice(detailChar); if (c) openDetail(c); });
 try { $("detail-auto").checked = localStorage.getItem("detailAuto") !== "0"; } catch {}

@@ -187,6 +187,32 @@ async function loadBackup(file) {
   renderAll();
 }
 
+// 초기화: 두 번 눌러야 지운다. 들어 있는 AI 모델(따로 된 저장소)은 그대로 둔다
+function resetDisarm() {
+  const b = $("reset-all");
+  b.dataset.armed = ""; b.textContent = "초기화하기"; $("reset-cancel").hidden = true; $("reset-state").textContent = "";
+}
+async function resetAll() {
+  const b = $("reset-all");
+  if (b.dataset.armed !== "1") {
+    const count = [...col.byChar.values()].reduce((a, l) => a + l.length, 0);
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem("lastBackup") || "null"); } catch {}
+    b.dataset.armed = "1"; b.textContent = "정말 모두 지울까요? 한 번 더 누르기"; $("reset-cancel").hidden = false;
+    $("reset-state").textContent = count && (!last || count > last.count)
+      ? `주의: 아직 백업하지 않은 글자가 있습니다 (모은 글자 ${count}개, AI 글자 ${col.ai.size}자). 먼저 백업 파일을 저장하는 것을 권합니다.`
+      : `모은 글자 ${count}개와 AI 글자 ${col.ai.size}자를 지웁니다.`;
+    return;
+  }
+  b.disabled = true;
+  await tx(["glyphs", "picks"], "readwrite", (g, p) => { g.clear(); p.clear(); });
+  for (const k of ["aiReviewDone", "fontSaved", "rewrite", "lastBackup"]) { try { localStorage.removeItem(k); } catch {} }
+  rv.found = null;
+  await loadCollection();
+  renderAll();
+  resetDisarm(); b.disabled = false;
+  backupMsg("초기화했습니다. 처음부터 다시 시작할 수 있습니다.", "ok");
+}
 function backupMsg(text, kind) { const m = $("backup-msg"); m.textContent = text; m.dataset.kind = kind || ""; }
 function renderBackupState() {
   let last = null;
@@ -1678,6 +1704,8 @@ document.addEventListener("keydown", (e) => {
 });
 $("save-cuts").addEventListener("click", saveBatch);
 $("backup-save").addEventListener("click", saveBackup);
+$("reset-all").addEventListener("click", resetAll);
+$("reset-cancel").addEventListener("click", resetDisarm);
 $("backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadBackup(f); e.target.value = ""; });
 $("detail-next").addEventListener("click", () => { const c = nextChoice(detailChar); if (c) openDetail(c); });
 try { $("detail-auto").checked = localStorage.getItem("detailAuto") !== "0"; } catch {}
