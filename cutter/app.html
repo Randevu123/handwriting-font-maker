@@ -144,7 +144,44 @@
   .count-badge { font-size: 13px; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); vertical-align: 2px; font-variant-numeric: tabular-nums; }
 
   /* ===== 처음 화면 ===== */
-  .home-grid { display: grid; gap: 20px; grid-template-columns: 1.5fr 1fr; }
+  .home-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
+  /* 첫 화면: 소개 · 원리 · 사용 방법 */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: center; margin-bottom: 22px; }
+  .hero h1 { font-size: clamp(28px, 3vw, 38px); line-height: 1.25; }
+  [data-panel="home"] :is(h1, h2, h3, p, summary, li) { word-break: keep-all; overflow-wrap: anywhere; }
+  .hero .lede { font-size: 17px; max-width: 60ch; }
+  .facts { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+  .facts li { display: flex; gap: 10px; align-items: center; }
+  .facts li .ic { color: var(--teal); flex: none; }
+  .facts li b { display: inline-block; min-width: 7.5em; color: var(--ink); }
+  .facts li span { color: var(--muted); }
+  .home-sec { margin-top: 30px; display: grid; gap: 14px; }
+  .home-sec > h2, .home-sec h2 { font-size: 22px; }
+  .how { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .how-card { display: grid; gap: 10px; align-content: start; padding: 18px; }
+  .how-card h3 { font-size: 16.5px; display: flex; gap: 8px; align-items: center; }
+  .how-card h3 .n { width: 24px; height: 24px; border-radius: 50%; background: var(--navy); color: var(--navy-ink); display: grid; place-items: center; font-size: 13px; flex: none; }
+  .how-card p { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+  .how-art { width: 100%; height: 84px; }
+  .how-art .paper { fill: var(--surface-2); stroke: var(--line-2); }
+  .how-art .ink { fill: var(--ink); }
+  .how-art .grid { stroke: var(--line-2); fill: none; stroke-width: .8; }
+  .how-art .hi { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+  .formula { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 84px; }
+  .formula .part { padding: 4px 8px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 700; font-size: 14px; }
+  .formula .whole { min-width: 44px; height: 44px; padding: 0 6px; border-radius: 10px; background: var(--accent-soft); border: 1.5px solid var(--accent); display: grid; place-items: center; font-weight: 800; font-size: 21px; }
+  /* 내 글씨 그림(검은 잉크)은 어두운 화면에서도 보이게 흰 바탕 */
+  .formula .whole:has(img) { background: #fff; }
+  .formula .whole img { width: 38px; height: 38px; }
+  .formula .whole.ai { font-size: 16px; }
+  .formula i { font-style: normal; color: var(--muted); font-weight: 700; }
+  .faq { display: grid; gap: 4px; align-content: start; }
+  .faq details { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .faq details:last-child { border-bottom: 0; }
+  .faq summary { cursor: pointer; font-weight: 700; }
+  .faq details p { color: var(--muted); margin-top: 8px; line-height: 1.65; }
+  .credits { margin-top: 18px; text-align: center; }
+  .j-step p { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 4px; text-align: left; }
   .next { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; gap: 18px 22px; align-items: center;
           background: var(--accent-soft); border-color: rgba(232, 137, 58, .35); }
   .next .step-ic { width: 60px; height: 60px; border-radius: 16px; background: var(--accent); color: #fff; display: grid; place-items: center; }
@@ -165,7 +202,7 @@
   .mini-stats div { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; }
   .mini-stats b { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .mini-stats span { font-size: 12.5px; color: var(--muted); }
-  .journey { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .j-step { display: grid; gap: 6px; align-content: start; text-align: left; font: inherit; color: inherit; cursor: pointer;
             background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
   .j-step:hover { border-color: var(--line-2); }
@@ -369,7 +406,8 @@
 
   /* ===== 좁은 창 ===== */
   @media (max-width: 1100px) {
-    .home-grid, .two, .pv-layout { grid-template-columns: 1fr; }
+    .home-grid, .two, .pv-layout, .hero { grid-template-columns: 1fr; }
+    .how { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .journey { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
     .settings { position: static; }
     .app.drawer-open .content { padding-right: clamp(20px, 4vw, 48px); }
@@ -393,6 +431,8 @@
     .drawer { width: 100vw; }
     .ai-hero, .save-font { grid-template-columns: 1fr; }
   }
+  /* 휴대폰: 첫 화면 카드는 한 줄에 하나 (위의 두 줄 규칙보다 뒤에 둔다) */
+  @media (max-width: 600px) { .how, .journey { grid-template-columns: 1fr; } .facts li b { min-width: 6.5em; } }
 </style>
 </head>
 <body>
@@ -448,23 +488,19 @@
         <span><b>백업하지 않은 글자가 있어요.</b> 백업 파일을 하나 만들어 두면 컴퓨터를 바꿔도 이어서 할 수 있습니다.</span>
         <button class="btn small" id="go-backup" type="button">백업하러 가기</button>
       </div>
-      <header class="page-head">
-        <div>
+      <!-- 소개: 무엇을 하는 프로그램인지 -->
+      <section class="hero">
+        <div class="stack" style="gap:14px">
           <p class="eyebrow">자취 · 손글씨를 글꼴로</p>
-          <h1 id="home-title">내 손글씨가 글꼴이 되어 가는 중이에요</h1>
-          <p class="lede">양식에 쓰고, 사진을 찍어 넣고, 글꼴 파일로 저장합니다. 주황색 카드만 따라가면 됩니다.</p>
+          <h1 id="home-title">내 손글씨로 나만의 글꼴을 만들어요</h1>
+          <p class="lede">종이 양식에 글자를 쓰고 사진을 찍어 넣으면, 컴퓨터에 설치해 쓰는 <b>글꼴 파일(TTF)</b>이 됩니다.
+            직접 쓰는 글자는 390자뿐이고, 나머지 한글 1만 1천여 자는 AI가 내 글씨체로 채워 줍니다.</p>
+          <ul class="facts">
+            <li><svg class="ic"><use href="#i-print"/></svg><span><b>준비물</b>프린터 · 검은 펜 · 휴대폰 카메라</span></li>
+            <li><svg class="ic"><use href="#i-pen"/></svg><span><b>걸리는 시간</b>쓰기 1~2시간 · AI 30분쯤</span></li>
+            <li><svg class="ic"><use href="#i-lock"/></svg><span><b>비용·개인정보</b>무료 · 인터넷 없이 이 컴퓨터 안에서만</span></li>
+          </ul>
         </div>
-      </header>
-      <div class="home-grid">
-        <section class="card next" id="home-next">
-          <div class="step-ic"><svg class="ic lg"><use id="next-icon" href="#i-print"/></svg></div>
-          <div>
-            <p class="label" style="color:var(--accent)">다음에 할 일</p>
-            <h2 id="next-title">양식을 인쇄해 손글씨를 써 주세요</h2>
-            <p id="next-desc"></p>
-          </div>
-          <button class="btn accent big" id="next-go" type="button"><span id="next-btn">시작하기</span><svg class="ic"><use href="#i-arrow"/></svg></button>
-        </section>
         <section class="card specimen">
           <div class="row" style="justify-content:space-between">
             <p class="label">지금 모인 글씨로 쓴 문장</p>
@@ -473,6 +509,64 @@
           <p class="spec-text" id="home-spec" aria-live="polite"></p>
           <p class="hint" id="home-spec-note">회색 글자는 아직 모으지 않은 글자입니다.</p>
         </section>
+      </section>
+
+      <section class="card next" id="home-next">
+        <div class="step-ic"><svg class="ic lg"><use id="next-icon" href="#i-print"/></svg></div>
+        <div>
+          <p class="label" style="color:var(--accent)">다음에 할 일</p>
+          <h2 id="next-title">양식을 인쇄해 손글씨를 써 주세요</h2>
+          <p id="next-desc"></p>
+        </div>
+        <button class="btn accent big" id="next-go" type="button"><span id="next-btn">시작하기</span><svg class="ic"><use href="#i-arrow"/></svg></button>
+      </section>
+
+      <!-- 원리 -->
+      <section class="home-sec">
+        <h2>이렇게 만들어져요</h2>
+        <div class="how">
+          <article class="card how-card">
+            <svg class="how-art" viewBox="0 0 120 80" aria-hidden="true">
+              <rect x="22" y="6" width="76" height="68" rx="3" class="paper"/>
+              <rect x="26" y="10" width="7" height="7" class="ink"/><rect x="87" y="10" width="7" height="7" class="ink"/>
+              <rect x="26" y="63" width="7" height="7" class="ink"/><rect x="87" y="63" width="7" height="7" class="ink"/>
+              <path d="M36 22h48M36 34h48M36 46h48M36 58h48M36 22v36M48 22v36M60 22v36M72 22v36M84 22v36" class="grid"/>
+              <rect x="60" y="34" width="12" height="12" class="hi"/>
+            </svg>
+            <h3><span class="n">1</span>칸마다 한 글자씩 잘라요</h3>
+            <p>양식 네 모서리의 검은 네모로 사진 속 종이 자리를 찾아 반듯하게 펴고, 칸마다 글씨만 잘라 냅니다. 오른쪽 위 장 번호도 읽어서 어느 칸이 무슨 글자인지 압니다.</p>
+          </article>
+          <article class="card how-card">
+            <div class="formula" aria-label="ㄱ 더하기 ㅏ 더하기 ㅁ은 감">
+              <span class="part">ㄱ</span><i>+</i><span class="part">ㅏ</span><i>+</i><span class="part">ㅁ</span><i>=</i><span class="whole" id="how-glyph">감</span>
+            </div>
+            <h3><span class="n">2</span>한글은 조각의 조합이에요</h3>
+            <p>한글 11,172자는 모두 초성 19개, 중성 21개, 받침 27개를 짜 맞춘 것입니다. 그래서 양식에는 모든 조각이 한 번 이상 나오도록 390자를 골라 두었습니다.</p>
+          </article>
+          <article class="card how-card">
+            <div class="formula"><span class="part">내 조각</span><i>→</i><span class="whole ai">AI</span><i>→</i><span class="part">뷁 똠 햏</span></div>
+            <h3><span class="n">3</span>나머지는 AI가 짜 맞춰요</h3>
+            <p>AI가 내 글씨에서 조각마다 모양을 익혀, 쓰지 않은 글자를 그 조각들로 그려 냅니다. 모두 이 컴퓨터 안에서 계산하고, 이상해 보이는 글자는 따로 골라 보여 줍니다.</p>
+          </article>
+          <article class="card how-card">
+            <div class="formula"><span class="part">그림</span><i>→</i><span class="part">윤곽선</span><i>→</i><span class="whole"><svg class="ic"><use href="#i-font"/></svg></span></div>
+            <h3><span class="n">4</span>글꼴 파일로 만들어요</h3>
+            <p>글자 그림을 매끈한 윤곽선으로 바꾸고 크기·자리·획 굵기를 고르게 맞춰 TTF 파일로 저장합니다. 윈도우와 맥 어디서나 설치해 쓸 수 있어요.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- 사용 방법 -->
+      <section class="home-sec">
+        <div class="row" style="justify-content:space-between;align-items:baseline">
+          <h2>사용 방법: 여섯 단계</h2>
+          <p class="hint">왼쪽 목록에서도 언제든 단계를 고를 수 있습니다. 끝난 단계에는 체크가 붙어요.</p>
+        </div>
+        <nav class="journey" id="journey" aria-label="여섯 단계"></nav>
+      </section>
+
+      <!-- 지금까지 -->
+      <section class="home-sec home-grid">
         <section class="card progress-card">
           <p class="label">꼭 써야 할 글자</p>
           <div class="ring-wrap">
@@ -485,8 +579,23 @@
             <div><b id="home-latin">0</b><span>영문(선택)</span></div>
           </div>
         </section>
-        <nav class="journey" id="journey" aria-label="여섯 단계"></nav>
-      </div>
+        <section class="card faq">
+          <p class="label">자주 묻는 질문</p>
+          <details><summary>내 손글씨나 사진이 인터넷으로 나가나요?</summary>
+            <p>아니요. 사진 읽기, 글자 자르기, AI, 글꼴 만들기가 모두 이 컴퓨터 안에서 일어나고, 이 프로그램은 인터넷에 연결하지 않습니다. 'AI로 채우기'의 구글 코랩 추가 학습을 직접 골라 쓸 때만 백업 파일을 구글 서버에 올립니다.</p></details>
+          <details><summary>중간에 꺼도 되나요?</summary>
+            <p>네. 모은 글자는 이 컴퓨터에 저장되어 다음에 켜도 남아 있습니다. 컴퓨터를 바꾸거나 정리할 때를 대비해 가끔 '백업과 복원'에서 백업 파일을 저장해 두세요.</p></details>
+          <details><summary>마음에 안 드는 글자는 어떻게 하나요?</summary>
+            <p>세 가지 방법이 있습니다. '글자 다듬기'에서 그림판처럼 칸 단위로 고치기, 양식 4장의 빈 칸에 다시 써서 사진으로 넣기, 다시 쓸 글자만 모은 종이를 받아 쓰기.</p></details>
+          <details><summary>영문도 꼭 써야 하나요?</summary>
+            <p>아니요. 4장(영문)은 쓰지 않아도 됩니다. 비우면 글꼴의 영문은 나눔손글씨 붓 글꼴로 채웁니다.</p></details>
+          <details><summary>만든 글꼴은 어떻게 설치하나요?</summary>
+            <p>윈도우: 받은 .ttf 파일을 마우스 오른쪽 단추로 누르고 '설치'. 맥: 파일을 두 번 눌러 서체 관리자가 열리면 '설치'. 설치한 뒤 한글·워드·파워포인트 같은 프로그램의 글꼴 목록에서 고르면 됩니다.</p></details>
+          <details><summary>만든 글꼴을 어디에 써도 되나요?</summary>
+            <p>내 글씨로 만든 글꼴이라 자유롭게 쓸 수 있습니다. 다만 영문을 나눔손글씨 붓으로 채운 글꼴은 SIL 오픈 폰트 라이선스(OFL 1.1)를 따르므로, 글꼴 파일 자체를 팔 수는 없습니다.</p></details>
+        </section>
+      </section>
+      <p class="hint credits">쓰는 기술: DM-Font(NAVER Clova, MIT 라이선스) · ONNX Runtime(Microsoft, MIT) · 나눔손글씨 붓 영문(NHN, OFL 1.1)</p>
     </div>
 
     <!-- ===================== 1 양식 인쇄 ===================== -->

@@ -1,7 +1,7 @@
 {
   "name": "jachwi",
   "productName": "자취",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "손글씨로 나만의 글꼴을 만드는 프로그램",
   "private": true,
   "main": "main.js",

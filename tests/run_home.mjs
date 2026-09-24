@@ -27,7 +27,24 @@ let s = await state();
 check(s.visible, "처음에는 처음 화면이 열림");
 check(/양식을 인쇄/.test(s.title) && s.next === "form", `빈 상태: 다음에 할 일은 양식 인쇄 (${s.title})`);
 check(!!(await page.$eval("#brand-logo", (i) => i.naturalWidth)), "왼쪽 위에 로고가 보임");
+// 첫 화면: 무엇인지, 원리, 사용 방법, 자주 묻는 질문
+const guide = await page.evaluate(() => ({
+  lede: document.querySelector('[data-panel="home"] .hero .lede').textContent,
+  how: [...document.querySelectorAll(".how-card h3")].map((h) => h.textContent.replace(/^\d/, "")),
+  steps: [...document.querySelectorAll("#journey .j-step p")].filter((p) => p.textContent.length > 20).length,
+  faq: document.querySelectorAll(".faq details").length,
+}));
+check(/글꼴 파일\(TTF\)/.test(guide.lede) && /AI/.test(guide.lede), "첫 화면 맨 위에 무엇을 하는 프로그램인지 설명");
+check(guide.how.length === 4 && /조각/.test(guide.how.join()), `원리 4가지: ${guide.how.join(" / ")}`);
+check(guide.steps === 6, "사용 방법 여섯 단계에 단계마다 쉬운 설명");
+check(guide.faq >= 5, `자주 묻는 질문 ${guide.faq}개`);
 check(await page.$eval("#form-thumb", (e) => !e.firstChild) === true, "양식 미리보기는 양식 화면을 열 때 그림");
+
+// 다른 화면에 있다가 다시 켜도 첫 화면(소개)부터 열린다
+await page.click("#tab-backup");
+await page.reload();
+await page.waitForFunction(() => document.body.dataset.ready === "1");
+check(await page.$eval('[data-panel="home"]', (e) => !e.hidden), "다시 켜면 늘 첫 화면부터");
 
 // 다음에 할 일 단추 → 양식 화면
 await page.click("#next-go");

@@ -1571,7 +1571,6 @@ function showTab(name) {
   if (!document.querySelector(`[data-panel="${name}"]`)) name = "home";
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
   for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
-  try { localStorage.setItem("tab", name); } catch {}
   if (name !== "status") closeDetail();
   $("content").scrollTop = 0; window.scrollTo(0, 0);
   if (name === "home") renderHome();
@@ -1616,12 +1615,18 @@ function nextStep() {
 function stepStates() {
   const { got, left, choice } = counts(), n = nextStep();
   const st = [
-    { tab: "form", t: "양식 인쇄", done: col.byChar.size > 0, small: col.byChar.size ? "인쇄해서 썼어요" : "A4 4장" },
-    { tab: "add", t: "사진 넣기", done: left === 0, small: left === 0 ? "필수 글자를 다 모았어요" : `${got} / ${REQUIRED.length}자` },
-    { tab: "status", t: "글자 다듬기", done: left === 0 && choice === 0, small: choice ? `고를 글자 ${choice}자` : left === 0 ? "고를 글자 없음" : "고르고 고치기" },
-    { tab: "ai", t: "AI로 채우기", done: col.ai.size > 0, small: col.ai.size ? `AI 글자 ${col.ai.size.toLocaleString("ko-KR")}자` : "나머지 1만 1천 자" },
-    { tab: "review", t: "AI 글자 다듬기", done: col.ai.size > 0 && aiReviewDone(), small: col.ai.size && aiReviewDone() ? "검수 마침" : "이상한 것만 확인" },
-    { tab: "preview", t: "글꼴 만들기", done: fontSaved(), small: fontSaved() ? "저장했어요" : "미리 보고 저장" },
+    { tab: "form", t: "양식 인쇄", done: col.byChar.size > 0, small: col.byChar.size ? "인쇄해서 썼어요" : "A4 4장",
+      desc: "A4 4장(영문 1장은 선택)을 인쇄해 검은 펜으로 칸마다 한 글자씩 씁니다. 2~3부 써 두면 가장 마음에 드는 글씨를 고를 수 있어요." },
+    { tab: "add", t: "사진 넣기", done: left === 0, small: left === 0 ? "필수 글자를 다 모았어요" : `${got} / ${REQUIRED.length}자`,
+      desc: "종이 네 모서리의 검은 네모가 모두 나오게 찍어 넣으면, 장 번호를 읽고 칸마다 글씨를 잘라 모읍니다." },
+    { tab: "status", t: "글자 다듬기", done: left === 0 && choice === 0, small: choice ? `고를 글자 ${choice}자` : left === 0 ? "고를 글자 없음" : "고르고 고치기",
+      desc: "같은 글자를 여러 번 썼다면 하나를 고르고, 점이 묻거나 삐뚤어진 글자는 그림판처럼 칸 단위로 고칩니다." },
+    { tab: "ai", t: "AI로 채우기", done: col.ai.size > 0, small: col.ai.size ? `AI 글자 ${col.ai.size.toLocaleString("ko-KR")}자` : "나머지 1만 1천 자",
+      desc: "쓰지 않은 한글을 AI가 내 글씨체로 만듭니다. 30분쯤 걸리고, 만드는 과정을 화면으로 볼 수 있어요." },
+    { tab: "review", t: "AI 글자 다듬기", done: col.ai.size > 0 && aiReviewDone(), small: col.ai.size && aiReviewDone() ? "검수 마침" : "이상한 것만 확인",
+      desc: "AI 글자 중 점·끊긴 획처럼 이상해 보이는 것만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 돼요." },
+    { tab: "preview", t: "글꼴 만들기", done: fontSaved(), small: fontSaved() ? "저장했어요" : "미리 보고 저장",
+      desc: "원하는 문장으로 미리 보고 TTF 글꼴 파일로 저장합니다. 파일을 설치하면 어느 프로그램에서나 쓸 수 있어요." },
   ];
   for (const s of st) s.state = s.tab === n.tab ? "next" : s.done ? "done" : "";
   return st;
@@ -1645,15 +1650,18 @@ function renderHome() {
   $("next-desc").textContent = n.desc;
   $("next-btn").textContent = n.btn;
   $("next-icon").setAttribute("href", "#" + n.icon);
-  $("home-title").textContent = !col.byChar.size ? "손글씨로 나만의 글꼴을 만들어요" : got === REQUIRED.length && col.ai.size ? "글꼴이 거의 다 되었어요" : "내 손글씨가 글꼴이 되어 가는 중이에요";
+  $("home-title").textContent = !col.byChar.size ? "내 손글씨로 나만의 글꼴을 만들어요" : got === REQUIRED.length && col.ai.size ? "내 글꼴이 거의 다 되었어요" : "내 손글씨가 글꼴이 되어 가는 중이에요";
   const j = $("journey");
   j.replaceChildren(...steps.map((s, i) => {
     const b = document.createElement("button"); b.type = "button"; b.className = "j-step"; b.dataset.state = s.state;
-    b.innerHTML = `<span class="num">${s.done && s.state !== "next" ? '<svg class="ic" style="width:15px;height:15px"><use href="#i-check"/></svg>' : i + 1}</span><b></b><small></small>`;
+    b.innerHTML = `<span class="num">${s.done && s.state !== "next" ? '<svg class="ic" style="width:15px;height:15px"><use href="#i-check"/></svg>' : i + 1}</span><b></b><small></small><p></p>`;
     b.querySelector("b").textContent = s.t; b.querySelector("small").textContent = s.state === "next" ? "지금 할 차례" : s.small;
+    b.querySelector("p").textContent = s.desc;
     b.addEventListener("click", () => showTab(s.tab));
     return b;
   }));
+  const hg = $("how-glyph"), mine = col.byChar.has("감") ? pickedGlyph("감") : null;
+  if (mine) { const im = new Image(); im.src = mine.png; im.alt = "감 (내 글씨)"; hg.replaceChildren(im); } else hg.textContent = "감";
   if (!document.querySelector('[data-panel="home"]').hidden) renderSpecimen();
 }
 // 지금 모인 글씨로 쓴 문장 (아직 없는 글자는 회색 기본 글꼴)
@@ -1923,8 +1931,7 @@ $("go-backup").addEventListener("click", () => showTab("backup"));
     } catch {}
   }
   renderStatus(); renderBackupState(); renderRewrite(); renderAIPanel();
-  let tab = null;
-  try { tab = localStorage.getItem("tab"); } catch {}
-  showTab(tab || "home");
+  // 켤 때는 늘 첫 화면(소개와 다음 할 일)부터 보여 준다
+  showTab("home");
   document.body.dataset.ready = "1";
 })();
