@@ -70,6 +70,9 @@ GRID_Y = 34
 MARK = 10       # 모서리 검은 네모 한 변
 MARK_GAP = 8    # 종이 끝에서 네모까지 거리
 PER_PAGE = COLS * ROWS
+# 마지막 장(영문) 뒤 남는 칸은 모두 빈 칸: 마음에 안 드는 글자를 아무거나 다시 쓴다.
+# 무슨 글자인지는 사진을 넣을 때 적는다
+BLANKS = -(-len(CHARS) // PER_PAGE) * PER_PAGE - len(CHARS)
 
 
 def check():
@@ -92,6 +95,7 @@ def build_md():
              "- 그리운(griun.co.kr) 손글씨 템플릿의 한글·기호를 모두 담았다",
              "- 영문을 쓰지 않으면 글꼴의 영문은 나눔손글씨 붓(SIL OFL 1.1)으로 채운다",
              "- 3장을 꼭 채우려고 그리운 템플릿에 없는 ) ] } > ' \" = _ 도 넣었다. 비워 두면 여는 괄호를 뒤집거나 ’ ” 를 빌려 쓴다",
+             f"- 마지막 장의 영문 뒤 {BLANKS}칸은 빈 칸: 마음에 안 드는 글자를 아무거나 다시 쓰고, 사진을 넣을 때 무슨 글자인지 적는다",
              f"- 한 장에 가로 {COLS}칸 × 세로 {ROWS}칸, 칸 한 변 {CELL}mm, 모두 {len(pages)}장",
              "- 이 파일은 `make_form.py`가 자동으로 만든다. 글자를 바꾸려면 그 파일을 고친다.", "",
              "## 장별 글자 (왼쪽 위부터 오른쪽으로, 한 줄씩 아래로)", ""]
@@ -99,6 +103,8 @@ def build_md():
         lines.append(f"### {n}장")
         for r in range(0, len(p), COLS):
             lines.append(f"- {r // COLS + 1}줄: " + " ".join(p[r:r + COLS]))
+        if n == len(pages) and BLANKS:
+            lines.append(f"- 그 뒤 빈 칸 {BLANKS}개")
         lines.append("")
     lines += ["## 완성 확인용 시: 윤동주 「서시」", "",
               "이 목록만으로 아래 시의 모든 글자를 쓸 수 있다.", "", "```", POEM, "```", ""]
@@ -111,8 +117,9 @@ if __name__ == "__main__":
     # 2단계 글자 자르기 화면이 칸 위치를 알 수 있도록 배치 정보를 남긴다
     layout = {"page_w": PAGE_W, "page_h": PAGE_H, "cols": COLS, "rows": ROWS,
               "cell": CELL, "grid_x": GRID_X, "grid_y": GRID_Y,
-              "mark": MARK, "mark_gap": MARK_GAP, "chars": "".join(CHARS), "optional": LATIN}
+              "mark": MARK, "mark_gap": MARK_GAP, "chars": "".join(CHARS), "optional": LATIN,
+              "blank": BLANKS}
     (HERE / "layout.json").write_text(
         json.dumps(layout, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"{len(CHARS)}칸, {-(-len(CHARS) // PER_PAGE)}장: layout.json, characters.md 생성")
+    print(f"{len(CHARS)}칸 + 빈 칸 {BLANKS}개, {-(-len(CHARS) // PER_PAGE)}장: layout.json, characters.md 생성")
     print("인쇄용 양식은 node form/build_form.mjs 로 만든다 (form.html, form.pdf)")

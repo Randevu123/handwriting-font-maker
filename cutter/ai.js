@@ -264,8 +264,11 @@ function aiPlan(refChars, skip) {
 // ---------- 전체 과정 ----------
 // refs: [{char, png}] 직접 쓴 한글(고른 후보), skip: 만들지 않을 글자
 // 결과는 onSave([{char, png}])로 조금씩 넘긴다. stopper.stop()으로 멈춘다.
-async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, stopper }) {
-  const say = onStatus || (() => {});
+// onEvent: 화면에 과정을 보여 주려고 알리는 것
+//   {stage:"learn", chars}  본보기 글자를 읽음 · {stage:"memory", count} 조각 기억을 모음
+//   {stage:"make", char, gray | png}  글자 하나를 만듦 (gray: 굵기 기준을 정하기 전의 회색 그림)
+async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, onEvent, stopper }) {
+  const say = onStatus || (() => {}), ev = onEvent || (() => {});
   const rec = await aiModelGet();
   if (!rec) throw new Error("AI 모델 파일을 먼저 골라 주세요");
   const blob = rec.blob, h = await aiReadHeader(blob);
@@ -314,15 +317,22 @@ async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, stopper
       const mine = items.map((_, i) => i).filter((i) => i % nw === k);
       const im = new Float32Array(mine.length * AI_SIZE * AI_SIZE), ad = new Int32Array(mine.length * 3);
       mine.forEach((i, j) => { im.set(imgs[i], j * AI_SIZE * AI_SIZE); hangulParts(items[i].char).forEach((v, p) => (ad[j * 3 + p] = AI_BASE[p] + v)); });
-      return aiCall(w, { job: "encode", imgs: im, addrs: ad }, [im.buffer, ad.buffer], (d) => { encDone += d.n; say(`내 글씨에서 조각 모양을 익히는 중입니다… ${encDone}/${items.length}자`, 0); });
+      let mineDone = 0;
+      return aiCall(w, { job: "encode", imgs: im, addrs: ad }, [im.buffer, ad.buffer], (d) => {
+        ev({ stage: "learn", chars: mine.slice(mineDone, mineDone + d.n).map((i) => items[i].char) });
+        mineDone += d.n; encDone += d.n;
+        say(`내 글씨에서 조각 모양을 익히는 중입니다… ${encDone}/${items.length}자`, 0);
+      });
     }));
     const persist = await part(h.persist);
     const pGroups = Math.ceil(h.persist.n / 32), pScale = new Float32Array(persist.slice(0, pGroups * 4)), pQ = new Int8Array(persist, pGroups * 4, h.persist.n);
     const mem = new Float32Array(AI_ADDRS * MS), skipMem = new Float32Array(AI_ADDRS * KS);
+    let learned = 0; // 익힌 조각 수 (초성·중성·종성 자리 68개 중)
     for (let a = 0; a < AI_ADDRS; a++) {
       let n = 0;
       for (const s of sums) n += s.cnt[a];
       if (!n) continue;
+      learned++;
       for (let x = 0; x < MS; x++) {
         let v = 0;
         for (const s of sums) v += s.cs[a * MS + x];
@@ -337,6 +347,7 @@ async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, stopper
     }
 
     // 4) 글자 만들기
+    ev({ stage: "memory", count: learned });
     say("글자를 만들 준비를 하는 중입니다…", 0);
     await init(h.dec);
     await Promise.all(pool.map((w) => aiCall(w, { job: "memory", mem, skip: skipMem })));
@@ -357,7 +368,7 @@ async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, stopper
     const step = Math.max(1, Math.floor(total / 600));
     const sample = targets.filter((_, i) => i % step === 0).slice(0, 600);
     const grays = new Map();
-    await run(sample, null, (c, it) => { grays.set(c, it.gray); made++; progress(); });
+    await run(sample, null, (c, it) => { grays.set(c, it.gray); made++; progress(); ev({ stage: "make", char: c, gray: it.gray }); });
     const S = AI_SIZE;
     const want = median(imgs.map((m) => boxFill((i) => m[i] < 0, S)));
     let best = 0.5, gap = Infinity;
@@ -388,6 +399,7 @@ async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, stopper
     const flush = () => { const b = buf; buf = []; saved += b.length; saving = saving.then(() => onSave(b)); };
     await run(targets.filter((c) => !sampled.has(c)), t, (c, it) => {
       buf.push({ char: c, png: it.png });
+      ev({ stage: "make", char: c, png: it.png });
       made++;
       progress();
       if (buf.length >= 300) flush();

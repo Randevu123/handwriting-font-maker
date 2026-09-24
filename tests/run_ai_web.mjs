@@ -39,6 +39,9 @@ check(true, "새로 고쳐도 모델 파일이 남아 있음 (다시 고르지 �
 await page.evaluate(() => { window.AI_WORKERS = 2; window.AI_ONLY = null; });
 await page.click("#ai-run");
 await page.waitForFunction(() => /조각 모양을 익히는 중/.test(document.getElementById("ai-msg").textContent), null, { timeout: 120000 });
+check(await page.isVisible("#ai-studio") && await page.evaluate(() => document.body.dataset.aiStep) === "learn", "AI 작업실이 열리고 1단계 '내 글씨 읽기'가 켜짐");
+await page.waitForFunction(() => document.querySelectorAll('.ai-part[data-on="1"]').length > 0 && document.querySelector("#ai-formula .ai-result"), null, { timeout: 60000 });
+check(true, "읽는 본보기 글자와 익힌 조각이 보임");
 await page.click("#ai-stop");
 await page.waitForFunction(() => document.body.dataset.aiState === "stopped", null, { timeout: 60000 });
 check(await page.$eval("#ai-stop", (e) => e.hidden) && !(await page.$eval("#ai-run", (e) => e.disabled)), "멈추기: 멈추고 다시 시작할 수 있음");
@@ -55,6 +58,10 @@ const [got, want] = await page.evaluate((only) => only ? [[...only].filter((c) =
 check(await page.evaluate(() => document.body.dataset.aiState) === "done", `끝남: ${msg} (${sec}초)`);
 check(only ? got === want : got > 10000, `AI 글자 ${got}자가 모음에 들어감`);
 check(!(await page.$eval("#ai-line", (e) => e.hidden)), "모인 글자 화면에 AI 글자 줄이 보임");
+const studio = await page.evaluate(() => ({ steps: [...document.querySelectorAll("#ai-steps li")].map((l) => l.dataset.state).join(","), wall: document.querySelectorAll("#ai-wall > *").length,
+  formula: !!document.querySelector("#ai-formula .ai-result"), now: document.body.dataset.aiNow || "" }));
+check(studio.steps === "done,done,done" && studio.wall === Math.min(got, 60) && studio.formula && (!only || only.includes(studio.now)),
+  `AI 작업실: 세 단계 모두 끝, 방금 만든 글자 ${studio.wall}개, 마지막 식 '${studio.now}'`);
 
 // 미리보기에 파란 밑줄로 쓰인다
 await page.click("#tab-preview");

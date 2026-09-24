@@ -228,6 +228,14 @@
   figure { margin: 0; display: grid; gap: 6px; }
   figure canvas { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
   figcaption { font-size: 14px; color: var(--muted); }
+  /* 빈 칸에 쓴 글자: 무슨 글자인지 적는 칸 */
+  .blank-box { margin-top: 14px; padding: 14px 16px; background: var(--accent-soft); border-radius: 12px; display: grid; gap: 8px; }
+  .blank-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .blank-item { display: grid; gap: 6px; justify-items: center; width: 84px; padding: 8px 6px; background: var(--surface); border: 2px solid var(--line); border-radius: 10px; cursor: text; }
+  .blank-item img { width: 64px; height: 64px; background: #fff; border-radius: 6px; }
+  .blank-in { width: 52px; text-align: center; font: inherit; font-size: 20px; font-weight: 700; padding: 2px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; }
+  .blank-item[data-state="ok"] { border-color: var(--teal); }
+  .blank-item[data-state="bad"] { border-color: var(--danger); }
   .glyphs { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; }
   .glyph { display: grid; gap: 4px; justify-items: center; }
   .glyph .tile { width: 100%; aspect-ratio: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; overflow: hidden; }
@@ -313,6 +321,34 @@
   .ai-hero { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
   #ai-model-state { font-size: 15px; color: var(--ink); }
   .ai-edit-field input { width: 5em; font-size: 22px; text-align: center; }
+  /* AI 작업실: 만드는 과정 보기 */
+  .ai-studio { display: grid; gap: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--teal) 5%, var(--surface)); }
+  .ai-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+  .ai-steps li { padding: 6px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 700; font-size: 14px; color: var(--muted); transition: background .3s, color .3s; }
+  .ai-steps li b { margin-right: 4px; }
+  .ai-steps li[data-state="on"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .ai-steps li[data-state="done"] { border-color: var(--teal); color: var(--teal); }
+  .ai-stage { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+  .ai-formula { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 170px; }
+  .ai-piece { display: grid; justify-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  .ai-piece b { color: var(--ink); font-size: 17px; }
+  .ai-piece img, .ai-piece canvas { width: 54px; height: 54px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .ai-piece .none { width: 54px; height: 54px; display: grid; place-items: center; border: 1px dashed var(--line-2); border-radius: 8px; font-size: 12px; }
+  .ai-op { font-size: 20px; font-weight: 700; color: var(--muted); }
+  .ai-result img, .ai-result canvas { width: 116px; height: 116px; border: 2px solid var(--accent); animation: aiPop .35s ease-out; }
+  .ai-result b { font-size: 20px; }
+  @keyframes aiPop { from { transform: scale(.85); opacity: .3; } to { transform: none; opacity: 1; } }
+  .ai-parts { display: grid; gap: 8px; }
+  .ai-part-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .ai-part-row > span.label { width: 38px; }
+  .ai-part { min-width: 26px; height: 26px; padding: 0 3px; display: inline-grid; place-items: center; border-radius: 6px; font-size: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); transition: background .3s, color .3s; }
+  .ai-part[data-on="1"] { background: var(--teal-soft); border-color: var(--teal); color: var(--ink); }
+  .ai-part[data-now="1"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .ai-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 5px; }
+  .ai-wall img, .ai-wall canvas { width: 100%; aspect-ratio: 1; background: #fff; border: 1px solid var(--line); border-radius: 6px; animation: aiIn .5s ease-out; }
+  @keyframes aiIn { from { opacity: 0; transform: translateY(5px); } }
+  @media (max-width: 880px) { .ai-stage { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .ai-result img, .ai-result canvas, .ai-wall img, .ai-wall canvas { animation: none; } }
   #ai-msg { font-variant-numeric: tabular-nums; font-weight: 600; }
   #ai-msg[data-kind="ok"] { color: var(--ok); }
   #ai-msg[data-kind="error"] { color: var(--mark); }
@@ -605,6 +641,29 @@
         </div>
         <div class="track" id="ai-track" hidden aria-hidden="true"><div id="ai-bar"></div></div>
         <p id="ai-msg" role="status"></p>
+        <div class="ai-studio" id="ai-studio" hidden>
+          <ol class="ai-steps" id="ai-steps">
+            <li data-step="learn"><b>1</b> 내 글씨 읽기</li>
+            <li data-step="memory"><b>2</b> 조각 모으기</li>
+            <li data-step="make"><b>3</b> 새 글자 만들기</li>
+          </ol>
+          <div class="ai-stage">
+            <div class="stack" style="gap:8px">
+              <p class="label" id="ai-now-label">지금 하는 일</p>
+              <div class="ai-formula" id="ai-formula" aria-live="off"></div>
+              <p class="hint" id="ai-now-text"></p>
+            </div>
+            <div class="stack" style="gap:8px">
+              <p class="label">익힌 글자 조각 <span id="ai-parts-n"></span></p>
+              <div class="ai-parts" id="ai-parts"></div>
+              <p class="hint">초록: 내 글씨에서 익힌 조각 · 주황: 지금 만드는 글자에 쓰는 조각</p>
+            </div>
+          </div>
+          <div class="stack" style="gap:8px">
+            <p class="label">방금 만든 글자 <span id="ai-made-n"></span></p>
+            <div class="ai-wall" id="ai-wall"></div>
+          </div>
+        </div>
         <details id="ai-model-box">
           <summary>AI 모델 파일</summary>
           <div class="row" style="margin-top:10px">

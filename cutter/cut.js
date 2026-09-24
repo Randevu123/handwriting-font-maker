@@ -7,7 +7,9 @@ const PW = Math.round(L.page_w * PX), PH = Math.round(L.page_h * PX);
 const MAX_SRC = 3000;               // 큰 사진은 긴 변을 이만큼으로 줄여서 처리
 const DET = 1000;                   // 모서리 찾기용 작은 사진 크기
 const PER_PAGE = L.cols * L.rows;
-const PAGES = Math.ceil(L.chars.length / PER_PAGE);
+// 칸 수: 글자 칸 + 마지막 장의 빈 칸(아무 글자나 다시 쓰는 칸)
+const CELLS = L.chars.length + (L.blank || 0);
+const PAGES = Math.ceil(CELLS / PER_PAGE);
 const INSET = 0.9;                  // 칸 테두리선을 피하려고 안쪽으로 들이는 거리(mm)
 // 칸 왼쪽 위 안내 글자가 찍힌 구역(칸 안쪽 기준 mm). 이 안에만 있는 잉크 덩어리는 안내 글자로 보고 지운다
 const LABEL_ZONE = { w: 5.4, h: 4.6 };
@@ -454,7 +456,8 @@ function matchDigit(v) {
 }
 
 // 마지막 장은 칸이 모자라서 표의 맨 아래 가로줄이 없다. 이 줄이 있는지로 마지막 장인지 가린다
-const LAST_COUNT = L.chars.length - (Math.ceil(L.chars.length / (L.cols * L.rows)) - 1) * L.cols * L.rows;
+// (지금 양식은 마지막 장도 빈 칸으로 꽉 차 있어서 번호로만 읽는다)
+const LAST_COUNT = CELLS - (PAGES - 1) * PER_PAGE;
 function hasBottomRule(page) {
   const yLine = L.grid_y + L.rows * L.cell, x0 = L.grid_x + 4, x1 = L.grid_x + L.cols * L.cell - 4;
   const rowMean = (ymm) => {

@@ -6,8 +6,10 @@
 function sheetEsc(c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c] || c; }
 
 // active: 쓸 칸 번호(Set). 없으면 모든 칸. title: 머리글 제목
+// 글자 칸 뒤의 빈 칸(L.blank개)은 ""로 둔다: 아무 글자나 다시 쓰는 칸
+function sheetCells(L) { return [...L.chars, ...Array(L.blank || 0).fill("")]; }
 function sheetSvg(L, pageNo, total, active, title) {
-  const per = L.cols * L.rows, chars = [...L.chars].slice((pageNo - 1) * per, pageNo * per);
+  const per = L.cols * L.rows, chars = sheetCells(L).slice((pageNo - 1) * per, pageNo * per);
   const o = [`<svg class="sheet" viewBox="0 0 ${L.page_w} ${L.page_h}" xmlns="http://www.w3.org/2000/svg">`,
     `<rect width="${L.page_w}" height="${L.page_h}" fill="#fff"/>`];
   // 모서리 표시: 사진에서 종이 위치를 찾는 기준
@@ -38,13 +40,14 @@ function sheetSvg(L, pageNo, total, active, title) {
     o.push(`<g class="cell" data-i="${i}" data-on="${on ? 1 : 0}">`);
     if (on) {
       // 선택 칸(영문)은 점선 테두리
-      const opt = L.optional && L.optional.includes(ch);
-      o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"${opt ? ' stroke-dasharray="1.6 0.9"' : ""}/>`);
+      const opt = ch && L.optional && L.optional.includes(ch);
+      if (ch) o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"${opt ? ' stroke-dasharray="1.6 0.9"' : ""}/>`);
+      if (!ch) o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="none" stroke="#444" stroke-width="0.3"/>`);
       // 가운데를 알려 주는 옅은 점선 십자 (사진에서는 종이 바탕과 함께 지워진다)
       const cx = x + L.cell / 2, cy = y + L.cell / 2, e = 2;
       o.push(`<path class="cross" d="M${cx} ${y + e}V${y + L.cell - e}M${x + e} ${cy}H${x + L.cell - e}" stroke="#d6d6d6" stroke-width="0.25" stroke-dasharray="1 1"/>`);
       // 안내 글자: 인쇄해도 잘 보이게 중간 회색. 사진에서는 왼쪽 위 작은 구역 안에만 있는 잉크로 보고 지운다 (cut.js LABEL_ZONE)
-      o.push(`<text class="label" x="${x + 1}" y="${y + 3.8}" font-size="3.2" fill="#6f6f6f">${sheetEsc(ch)}</text>`);
+      if (ch) o.push(`<text class="label" x="${x + 1}" y="${y + 3.8}" font-size="3.2" fill="#6f6f6f">${sheetEsc(ch)}</text>`);
     } else {
       // 쓰지 않는 칸: 아주 옅은 빗금 (사진에서는 종이 바탕으로 지워진다)
       o.push(`<rect x="${x}" y="${y}" width="${L.cell}" height="${L.cell}" fill="#f4f4f4" stroke="#444" stroke-width="0.3"/>`);
@@ -52,19 +55,22 @@ function sheetSvg(L, pageNo, total, active, title) {
     }
     o.push(`</g>`);
   });
-  const shown = active ? chars.filter((_, i) => active.has(i + (pageNo - 1) * per)).length : chars.length;
+  const shown = active ? chars.filter((_, i) => active.has(i + (pageNo - 1) * per)).length : chars.filter((c) => c).length;
+  const blanks = active ? 0 : chars.filter((c) => !c).length;
   const hasOpt = L.optional && chars.some((c, i) => L.optional.includes(c) && (!active || active.has(i + (pageNo - 1) * per)));
   // 마지막 장은 칸이 모자라 표 아래쪽이 비어 있으므로 안내를 표 바로 밑에 둔다
   const rowsUsed = Math.ceil(chars.length / L.cols), footY = L.grid_y + rowsUsed * L.cell + 8;
   o.push(`<text x="${L.page_w / 2}" y="${footY}" font-size="3.2" text-anchor="middle" fill="#777">${active ? `다시 쓸 글자 ${shown}자 · 빗금 칸은 비워 두세요` : `글자 ${shown}자`} · 칸 밖이나 검은 네모에는 쓰지 마세요</text>`);
-  if (hasOpt) o.push(`<text x="${L.page_w / 2}" y="${footY + 5.5}" font-size="3.2" text-anchor="middle" fill="#777">점선 칸(영문)은 쓰지 않아도 됩니다. 비우면 글꼴에 나눔손글씨 붓 영문이 들어갑니다</text>`);
+  let fy2 = footY + 5.5;
+  if (hasOpt) { o.push(`<text x="${L.page_w / 2}" y="${fy2}" font-size="3.2" text-anchor="middle" fill="#777">점선 칸(영문)은 쓰지 않아도 됩니다. 비우면 글꼴에 나눔손글씨 붓 영문이 들어갑니다</text>`); fy2 += 5.5; }
+  if (blanks) o.push(`<text x="${L.page_w / 2}" y="${fy2}" font-size="3.2" text-anchor="middle" fill="#777">빈 칸 ${blanks}개: 마음에 안 드는 글자를 아무거나 다시 써 보세요. 무슨 글자인지는 사진을 넣을 때 적습니다</text>`);
   o.push("</svg>");
   return o.join("\n");
 }
 
 // 인쇄용 문서 전체 (A4, 여백 없음)
 function sheetDocument(L, active, title) {
-  const per = L.cols * L.rows, pages = Math.ceil([...L.chars].length / per);
+  const per = L.cols * L.rows, pages = Math.ceil(sheetCells(L).length / per);
   const list = [];
   for (let p = 1; p <= pages; p++) {
     if (active && ![...active].some((i) => Math.floor(i / per) === p - 1)) continue;
@@ -85,7 +91,7 @@ svg text { font-family: ${font}; }
 </style></head><body>
 <div class="guide"><b>${title}</b> (${list.length}장)<br>
 Ctrl + P(맥은 Command + P)로 인쇄하세요. 용지 A4, 배율 100%(실제 크기), 여백 없음. 이 안내 상자는 인쇄되지 않습니다.<br>
-${L.optional && !active ? `마지막 장은 영문(선택)입니다. 영문을 쓰지 않을 거면 인쇄할 때 쪽 범위에서 빼도 됩니다.<br>` : ""}
+${L.optional && !active ? `마지막 장은 영문(선택)과 빈 칸입니다. 빈 칸에는 마음에 안 드는 글자를 아무거나 다시 쓸 수 있습니다. 영문도 빈 칸도 필요 없으면 인쇄할 때 쪽 범위에서 빼도 됩니다.<br>` : ""}
 ${active ? "" : "2~3부 인쇄해 여러 번 써 두면, 같은 글자 여러 개 중에서 가장 마음에 드는 글씨를 골라 쓸 수 있습니다.<br>\n"}</div>
 ${list.join("\n")}
 </body></html>`;

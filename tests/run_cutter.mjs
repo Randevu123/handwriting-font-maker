@@ -11,6 +11,9 @@ const L = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json"), "ut
 const CHARS = [...L.chars];
 const PER = L.cols * L.rows;
 const BLANK = [4, 17, 33, CHARS.indexOf("2"), CHARS.indexOf("Z"), CHARS.indexOf("q")];
+// 마지막 장 빈 칸: 첫째·둘째 칸에만 "가", "씨"를 써 두었다 (make_photos.mjs BLANK_WRITE)
+const BLANK_CELLS = Array.from({ length: L.blank || 0 }, (_, k) => CHARS.length + k);
+const EMPTY = [...BLANK, ...BLANK_CELLS.slice(2)];
 const REWRITE = ["가", "날", "씨", "좋", "0", "?"].map((c) => CHARS.indexOf(c));
 const local = (list, pg) => list.filter((i) => Math.floor(i / PER) === pg - 1).map((i) => i % PER).sort((x, y) => x - y).join(",");
 const RW_PAGES = [...new Set(REWRITE.map((i) => Math.floor(i / PER) + 1))].sort();
@@ -38,7 +41,7 @@ const report = (ok, msg) => { if (!ok) failed++; console.log(`${ok ? "OK  " : "F
 for (const [name, pg] of CASES) {
   const ms = await upload([name]);
   const [c] = await cards();
-  const want = local(BLANK, pg);
+  const want = local(EMPTY, pg);
   report(c.state === "ok" && c.auto === pg && c.empty === want, `${name}: 장 ${c.auto}, 빈칸 [${c.empty}] (기대 장 ${pg}, 빈칸 [${want}]) ${ms}ms`);
 }
 {
@@ -59,6 +62,24 @@ for (const pg of RW_PAGES) {
   const want = [3, 1, ...RW_PAGES, 2].join(",");
   const note = await page.$eval("#save-note", (e) => e.textContent);
   report(got === want && /두 번 이상/.test(note), `양식 3장 + 다시 쓰기 종이 한꺼번에: 장 [${got}] (기대 [${want}]) ${ms}ms`);
+}
+// 빈 칸에 쓴 글자: 무슨 글자인지 적어야 넣는다
+{
+  await upload(["p4-tilted"]);
+  const n = await page.$$eval(".blank-in", (l) => l.length);
+  report(n === 2, `마지막 장 빈 칸에 쓴 글자 ${n}개를 따로 보여 줌 (기대 2)`);
+  report(/무슨 글자인지 아직 적지 않아서/.test(await page.textContent("#save-note")), "적기 전에는 넣지 않는다고 안내");
+  const ins = await page.$$(".blank-in");
+  await ins[0].fill("가");
+  await ins[1].fill("뷁");
+  const st = await page.$$eval(".blank-item", (l) => l.map((e) => e.dataset.state).join(","));
+  report(st === "ok,bad", `양식에 있는 글자는 통과, 없는 글자는 빨간 테두리 [${st}]`);
+  const before = await page.evaluate(() => (col.byChar.get("가") || []).length);
+  await page.click("#save-cuts");
+  await page.waitForFunction(() => /넣었습니다/.test(document.getElementById("save-note").textContent));
+  const after = await page.evaluate(() => (col.byChar.get("가") || []).length);
+  const bad = await page.evaluate(() => col.byChar.has("뷁"));
+  report(after === before + 1 && !bad, `빈 칸 글자 '가'가 후보로 더해짐 (${before}→${after}), 양식에 없는 '뷁'은 넣지 않음`);
 }
 console.log(requests.length ? `FAIL 외부 요청 발생: ${requests}` : "OK   외부로 나간 요청 없음");
 await browser.close();

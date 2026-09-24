@@ -16,6 +16,8 @@ const CHARS = [...L.chars];
 
 // 일부러 비워 둘 칸 번호. 자르기 결과에서 정확히 이 칸들만 빈칸이어야 한다. (마지막은 숫자 '2')
 export const BLANK = [4, 17, 33, CHARS.indexOf("2"), CHARS.indexOf("Z"), CHARS.indexOf("q")];
+// 마지막 장 빈 칸(글자 칸 뒤)에 다시 써 볼 글자: 빈 칸 첫째·둘째 칸. 나머지 빈 칸은 비워 둔다
+export const BLANK_WRITE = { [CHARS.length]: "가", [CHARS.length + 1]: "씨" };
 // 다시 쓰기 종이에 담을 글자
 export const REWRITE = ["가", "날", "씨", "좋", "0", "?"];
 
@@ -26,7 +28,7 @@ const page = await browser.newPage({ deviceScaleFactor: 3, viewport: { width: 90
 const PER = L.cols * L.rows;
 async function fill(html, blank, seed0, prefix) {
   await page.setContent(html);
-  const pages = await page.evaluate(({ blank, seed0, chars, per }) => {
+  const pages = await page.evaluate(({ blank, seed0, chars, per, extra }) => {
     document.querySelector(".guide").style.display = "none";
     let seed = seed0;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -36,7 +38,8 @@ async function fill(html, blank, seed0, prefix) {
       nos.push(pageNo);
       for (const g of svg.querySelectorAll("g.cell")) {
         const i = (pageNo - 1) * per + +g.dataset.i;
-        if (g.dataset.on !== "1" || blank.includes(i)) continue;
+        const text = chars[i] ?? extra[i];
+        if (g.dataset.on !== "1" || blank.includes(i) || !text) continue;
         const r = g.querySelector("rect"), x = +r.getAttribute("x"), y = +r.getAttribute("y"), s = +r.getAttribute("width");
         const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
         const fx = x + s / 2 + (rnd() - 0.5) * 2, fy = y + s * 0.78 + (rnd() - 0.5) * 2;
@@ -44,12 +47,12 @@ async function fill(html, blank, seed0, prefix) {
         t.setAttribute("font-size", String(s * (0.56 + rnd() * 0.14))); t.setAttribute("fill", "#1b1b22");
         t.setAttribute("transform", `rotate(${(rnd() - 0.5) * 8} ${fx} ${fy})`);
         t.style.fontFamily = "'WenQuanYi Zen Hei Sharp', serif";
-        t.textContent = chars[i];
+        t.textContent = text;
         svg.append(t);
       }
     }
     return nos;
-  }, { blank, seed0, chars: CHARS, per: PER });
+  }, { blank, seed0, chars: CHARS, per: PER, extra: BLANK_WRITE });
   const files = {};
   for (let k = 0; k < pages.length; k++) {
     files[pages[k]] = path.join(out, `${prefix}-p${pages[k]}.png`);

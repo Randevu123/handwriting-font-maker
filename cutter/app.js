@@ -389,18 +389,52 @@ function drawPage(it, cv, count) {
 }
 
 // 사진 한 장의 칸을 자른다 (장 번호나 '글씨 남기는 정도'가 바뀌면 다시 부른다)
+// 장마다 칸의 글자. 빈 칸(아무 글자나 다시 쓰는 칸)은 ""
+const pageCells = (p) => [...CHARS, ...Array(L.blank || 0).fill("")].slice((p - 1) * PER_PAGE, p * PER_PAGE);
 function cutItem(it) {
   it.cuts = []; it.empties = [];
   if (!it.raw || !it.page) return;
   const thr = +$("thr").value / 100;
-  const chars = CHARS.slice((it.page - 1) * PER_PAGE, it.page * PER_PAGE);
-  chars.forEach((ch, i) => {
+  pageCells(it.page).forEach((ch, i) => {
     const cell = cutRaw(it.raw[i], thr);
-    if (cell.empty) it.empties.push(i); else it.cuts.push({ char: ch, index: i, png: glyphPng(cell) });
+    if (cell.empty) it.empties.push(i);
+    else it.cuts.push({ char: ch || it.blankChars.get(i) || "", blank: !ch, index: i, png: glyphPng(cell) });
   });
 }
-// 넣을 글자: 사용자가 누르지 않은(빼지 않은) 것만
-const keptCuts = (it) => it.cuts.filter((c) => !it.excluded.has(c.index));
+// 빈 칸에 쓴 글자로 적을 수 있는 것: 양식에 있는 글자
+const blankOk = (ch) => !!ch && CHARS.includes(ch);
+// 넣을 글자: 사용자가 누르지 않은(빼지 않은) 것만. 빈 칸 글자는 무슨 글자인지 적은 것만
+const keptCuts = (it) => it.cuts.filter((c) => !it.excluded.has(c.index) && (!c.blank || blankOk(c.char)));
+const unnamedBlanks = (it) => it.cuts.filter((c) => c.blank && !it.excluded.has(c.index) && !blankOk(c.char));
+// 빈 칸 글자에 무슨 글자인지 적는 칸 (사진 카드 위에 늘 보인다)
+function blankBox(it) {
+  const list = it.cuts.filter((c) => c.blank);
+  if (!list.length) return null;
+  const box = document.createElement("div"); box.className = "blank-box";
+  const h = document.createElement("p"); h.className = "label";
+  h.textContent = `빈 칸에 쓴 글자 ${list.length}개: 무슨 글자인지 적어 주세요`;
+  const hint = document.createElement("p"); hint.className = "hint";
+  hint.textContent = "양식에 있는 글자만 넣을 수 있습니다. 적지 않은 글자는 넣지 않습니다. 넣으면 그 글자의 후보로 더해져 '글자 다듬기'에서 고를 수 있습니다.";
+  const grid = document.createElement("div"); grid.className = "blank-grid";
+  for (const c of list) {
+    const item = document.createElement("label"); item.className = "blank-item";
+    const img = new Image(); img.src = c.png; img.alt = "";
+    const inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 2; inp.value = c.char;
+    inp.className = "blank-in"; inp.dataset.index = c.index;
+    inp.setAttribute("aria-label", `빈 칸 ${Math.floor(c.index / L.cols) + 1}줄 ${c.index % L.cols + 1}칸의 글자`);
+    inp.placeholder = "?";
+    const mark = () => { item.dataset.state = !c.char ? "" : blankOk(c.char) ? "ok" : "bad"; item.title = c.char && !blankOk(c.char) ? "양식에 없는 글자입니다" : ""; };
+    inp.addEventListener("input", () => {
+      c.char = [...inp.value.trim()][0] || "";
+      if (c.char) it.blankChars.set(c.index, c.char); else it.blankChars.delete(c.index);
+      mark(); renderBatch();
+    });
+    mark();
+    item.append(img, inp); grid.append(item);
+  }
+  box.append(h, hint, grid);
+  return box;
+}
 
 function renderItem(it) {
   let card = document.getElementById("photo-" + it.id);
@@ -449,7 +483,7 @@ function renderItem(it) {
     row.append(lab, tag);
     info.append(row);
     if (it.page) {
-      const total = Math.min(PER_PAGE, CHARS.length - (it.page - 1) * PER_PAGE);
+      const total = pageCells(it.page).length;
       const p = document.createElement("p"); p.className = "hint";
       p.textContent = `${total}칸 중 ${it.cuts.length}칸에 글씨가 있습니다.${it.excluded.size ? ` 그중 ${it.excluded.size}자는 빼기로 했습니다.` : ""}`;
       info.append(p);
@@ -461,6 +495,8 @@ function renderItem(it) {
   }
   head.append(thumb, info);
   card.append(head);
+  const bb = it.warped && it.page ? blankBox(it) : null;
+  if (bb) card.append(bb);
 
   if (it.warped && it.page) {
     const det = document.createElement("details");
@@ -468,11 +504,12 @@ function renderItem(it) {
     const sum = document.createElement("summary"); sum.textContent = "잘린 글자와 편 종이 보기";
     const views = document.createElement("div"); views.className = "photo-body";
     const pageCv = document.createElement("canvas"); pageCv.className = "pageview";
-    const chars = CHARS.slice((it.page - 1) * PER_PAGE, it.page * PER_PAGE);
+    const chars = pageCells(it.page);
     const grid = document.createElement("div"); grid.className = "glyphs";
     const byIndex = new Map(it.cuts.map((c) => [c.index, c]));
     chars.forEach((ch, i) => {
       const c = byIndex.get(i);
+      if (!ch) return; // 빈 칸 글자는 위 '빈 칸에 쓴 글자'에서 따로 보여 준다
       if (!c && it.empties.length > chars.length / 2) return; // 다시 쓰기 종이처럼 빈칸이 많으면 빈칸은 감춘다
       const out = c && it.excluded.has(i);
       const item = document.createElement("div"); item.className = "glyph" + (c ? "" : " empty") + (out ? " out" : "");
@@ -522,6 +559,8 @@ function renderBatch() {
   if (failed) msgs.push(`모서리를 찾지 못한 사진 ${failed}장은 빼고 넣습니다.`);
   if (twice.length) msgs.push(`${twice.join(", ")}이 두 번 이상 있습니다. 같은 글자는 후보로 쌓입니다.`);
   const dup = ready.reduce((a, it) => a + keptCuts(it).filter((c) => col.byChar.has(c.char)).length, 0);
+  const unnamed = ready.reduce((a, it) => a + unnamedBlanks(it).length, 0);
+  if (unnamed) msgs.push(`빈 칸에 쓴 글자 ${unnamed}개는 무슨 글자인지 아직 적지 않아서 넣지 않습니다.`);
   if (outN) msgs.push(`뺀 글자 ${outN}자는 넣지 않고 '다시 쓸 글자'에 담습니다.`);
   if (dup) msgs.push(`이미 모인 글자 ${dup}개는 후보로 추가되고, '글자 다듬기'에서 어느 쪽을 쓸지 고를 수 있습니다.`);
   if (batchSaved) { btn.disabled = true; btn.textContent = "모음에 넣었습니다"; return; }
@@ -536,7 +575,7 @@ async function saveBatch() {
   if (!ready.some((it) => keptCuts(it).length || it.excluded.size)) return;
   const now = Date.now();
   const list = ready.flatMap((it) => keptCuts(it).map((c) => ({ char: c.char, png: c.png, page: it.page, addedAt: now })));
-  const outChars = ready.flatMap((it) => it.cuts.filter((c) => it.excluded.has(c.index)).map((c) => c.char));
+  const outChars = ready.flatMap((it) => it.cuts.filter((c) => it.excluded.has(c.index) && blankOk(c.char)).map((c) => c.char));
   $("save-cuts").disabled = true;
   try {
     const dup = await addGlyphs(list);
@@ -619,7 +658,7 @@ async function processFiles(files, isSample) {
   $("save-note").dataset.kind = "";
   document.body.dataset.done = "";
   const list = [...files];
-  list.forEach((f, i) => items.push({ id: ++itemSeq, no: i + 1, name: isSample ? "" : f.name || "", sample: isSample, start: 0, excluded: new Set() }));
+  list.forEach((f, i) => items.push({ id: ++itemSeq, no: i + 1, name: isSample ? "" : f.name || "", sample: isSample, start: 0, excluded: new Set(), blankChars: new Map() }));
   items.forEach(renderItem);
   renderBatch();
   for (let i = 0; i < list.length; i++) {
@@ -1072,6 +1111,132 @@ async function renderAIPanel() {
       " 보통 컴퓨터에서 20~40분쯤 걸리고, 그동안 이 창을 열어 두면 됩니다.";
   $("ai-run").disabled = !rec || !plan.targets.length || !!aiRun.stopper;
 }
+// ---------- AI 작업실: 만드는 과정을 보여 준다 ----------
+// 1) 내 글씨 읽기: 본보기 글자를 하나씩 보여 주며 그 글자의 조각(초성·중성·종성)에 불을 켠다
+// 2) 조각 모으기: 조각마다 익힌 모양을 평균 내어 기억으로 만든다
+// 3) 새 글자 만들기: "내 글씨의 ㅂ + ㅞ + ㄺ → 뷁"처럼 어떤 조각을 모아 만드는지와, 방금 만든 글자들을 보여 준다
+// 글자는 1초에 여러 개씩 나오므로 화면은 0.2초마다 한 번만 고친다
+const AI_PART_NAMES = [AI_CHO, AI_JUNG, AI_JONG], AI_PART_TITLES = ["초성", "중성", "받침"];
+const aiStudio = {
+  timer: null, step: null, chips: null, refFor: null, refByChar: null, learnQ: [], makeQ: [], made: 0, ticks: 0, WALL: 60,
+  glyphEl(e) {
+    if (e.png) { const im = new Image(); im.src = e.png; im.alt = e.char || ""; return im; }
+    const S = Math.round(Math.sqrt(e.gray.length)), c = document.createElement("canvas"); c.width = c.height = S;
+    const x = c.getContext("2d"), im = x.createImageData(S, S);
+    for (let i = 0; i < S * S; i++) { const g = e.gray[i]; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = g; im.data[i * 4 + 3] = 255; }
+    x.putImageData(im, 0, 0);
+    return c;
+  },
+  setStep(step) {
+    this.step = step;
+    const order = ["learn", "memory", "make"], k = order.indexOf(step);
+    for (const li of $("ai-steps").children) { const j = order.indexOf(li.dataset.step); li.dataset.state = step === "done" || j < k ? "done" : j === k ? "on" : ""; }
+    document.body.dataset.aiStep = step;
+  },
+  start(refs) {
+    clearInterval(this.timer);
+    Object.assign(this, { learnQ: [], makeQ: [], made: 0, ticks: 0, refFor: new Map(), refByChar: new Map(refs.map((r) => [r.char, r])) });
+    for (const r of refs) hangulParts(r.char).forEach((v, k) => { if (!this.refFor.has(k + ":" + v)) this.refFor.set(k + ":" + v, r); });
+    const box = $("ai-parts");
+    box.replaceChildren();
+    this.chips = AI_PART_NAMES.map((names, k) => {
+      const row = document.createElement("div"); row.className = "ai-part-row";
+      const t = document.createElement("span"); t.className = "label"; t.textContent = AI_PART_TITLES[k]; row.append(t);
+      const list = [...names].map((n, v) => {
+        if (k === 2 && v === 0) return null; // 받침 없음
+        const c = document.createElement("span"); c.className = "ai-part"; c.textContent = n; row.append(c); return c;
+      });
+      box.append(row);
+      return list;
+    });
+    $("ai-wall").replaceChildren(); $("ai-formula").replaceChildren();
+    $("ai-made-n").textContent = ""; $("ai-parts-n").textContent = "";
+    $("ai-now-label").textContent = "지금 하는 일"; $("ai-now-text").textContent = "AI 모델을 여는 중입니다…";
+    this.setStep("learn");
+    $("ai-studio").hidden = false;
+    this.timer = setInterval(() => this.tick(), 200);
+  },
+  event(e) {
+    if (e.stage === "learn") {
+      for (const ch of e.chars) hangulParts(ch).forEach((v, k) => { const c = this.chips[k][v]; if (c) c.dataset.on = "1"; });
+      this.learnQ.push(...e.chars);
+      const on = this.chips.flat().filter((c) => c && c.dataset.on === "1").length;
+      $("ai-parts-n").textContent = `${on} / ${this.chips.flat().filter(Boolean).length}`;
+    } else if (e.stage === "memory") {
+      this.setStep("memory"); this.learnQ = [];
+      $("ai-now-label").textContent = "조각 모으기";
+      $("ai-formula").replaceChildren();
+      $("ai-now-text").textContent = `내 글씨에서 익힌 조각 모양을 조각마다 하나로 모았습니다. 이제 이 조각들을 짜 맞춰 새 글자를 만듭니다.`;
+    } else if (e.stage === "make") {
+      if (this.step !== "make") { this.setStep("make"); $("ai-now-label").textContent = "지금 만든 글자"; }
+      this.made++;
+      this.makeQ.push(e);
+      if (this.makeQ.length > 24) this.makeQ.splice(0, this.makeQ.length - 24);
+    }
+  },
+  piece(k, v) {
+    const d = document.createElement("div"); d.className = "ai-piece";
+    const name = AI_PART_NAMES[k][v], r = this.refFor.get(k + ":" + v);
+    if (k === 2 && v === 0) { const n = document.createElement("div"); n.className = "none"; n.textContent = "받침 없음"; d.append(n); return d; }
+    if (r) { const im = new Image(); im.src = r.png; im.alt = ""; d.append(im); }
+    const b = document.createElement("b"); b.textContent = name;
+    const t = document.createElement("span"); t.textContent = r ? `'${r.char}'에서` : "";
+    d.append(b, t);
+    return d;
+  },
+  op(t) { const o = document.createElement("span"); o.className = "ai-op"; o.textContent = t; return o; },
+  tick() {
+    this.ticks++;
+    if (this.step === "learn" && this.learnQ.length) {
+      // 밀려 있으면 최근 것으로 건너뛴다
+      const ch = this.learnQ.length > 3 ? this.learnQ.splice(0, this.learnQ.length).pop() : this.learnQ.shift();
+      const r = this.refByChar.get(ch) || null;
+      const parts = hangulParts(ch);
+      for (const row of this.chips) for (const c of row) if (c) delete c.dataset.now;
+      parts.forEach((v, k) => { const c = this.chips[k][v]; if (c) c.dataset.now = "1"; });
+      const res = document.createElement("div"); res.className = "ai-piece ai-result";
+      if (r) { const im = new Image(); im.src = r.png; im.alt = ch; res.append(im); }
+      const b = document.createElement("b"); b.textContent = ch; res.append(b);
+      $("ai-formula").replaceChildren(res);
+      $("ai-now-label").textContent = "내 글씨 읽기";
+      $("ai-now-text").textContent = `'${ch}'에서 ${parts.map((v, k) => (k === 2 && !v ? "" : AI_PART_NAMES[k][v])).filter(Boolean).join(" · ")} 모양을 익히는 중입니다.`;
+    }
+    if (this.step === "make" && this.makeQ.length) {
+      // 방금 만든 글자 벽: 최근 것 몇 개를 더하고, 오래된 것은 뺀다
+      const wall = $("ai-wall"), fresh = this.makeQ.splice(0, this.makeQ.length);
+      for (const e of fresh.slice(-4)) { const el = this.glyphEl(e); el.title = e.char; wall.prepend(el); }
+      while (wall.children.length > this.WALL) wall.lastChild.remove();
+      $("ai-made-n").textContent = `(${this.made.toLocaleString("ko-KR")}자)`;
+      // 가운데 식은 0.6초에 한 번만 바꿔 눈으로 따라갈 수 있게
+      if (this.ticks % 3 === 0 || !$("ai-formula").children.length) {
+        const e = fresh[fresh.length - 1], parts = hangulParts(e.char);
+        for (const row of this.chips) for (const c of row) if (c) delete c.dataset.now;
+        parts.forEach((v, k) => { const c = this.chips[k][v]; if (c) c.dataset.now = "1"; });
+        const res = document.createElement("div"); res.className = "ai-piece ai-result";
+        const b = document.createElement("b"); b.textContent = e.char;
+        res.append(this.glyphEl(e), b);
+        const f = [this.piece(0, parts[0]), this.op("+"), this.piece(1, parts[1])];
+        if (parts[2]) f.push(this.op("+"), this.piece(2, parts[2]));
+        f.push(this.op("→"), res);
+        $("ai-formula").replaceChildren(...f);
+        $("ai-now-text").textContent = `내 글씨의 ${parts.map((v, k) => (k === 2 && !v ? "" : AI_PART_NAMES[k][v])).filter(Boolean).join(" + ")} 조각 모양을 짜 맞춰 '${e.char}'를 만들었습니다.` +
+          (e.gray ? " (처음 600자는 획 굵기를 내 글씨에 맞추기 전의 모습입니다)" : "");
+        document.body.dataset.aiNow = e.char;
+      }
+    }
+  },
+  stop(res, err) {
+    this.tick();
+    clearInterval(this.timer); this.timer = null;
+    for (const row of this.chips || []) for (const c of row) if (c) delete c.dataset.now;
+    if (!err && res && !res.stopped) {
+      this.setStep("done");
+      $("ai-now-label").textContent = "다 만들었습니다";
+      $("ai-now-text").textContent = `모두 ${res.made.toLocaleString("ko-KR")}자를 만들었습니다. 아래는 마지막에 만든 글자들입니다.`;
+    } else if (!err) $("ai-now-text").textContent = "멈췄습니다.";
+    else $("ai-studio").hidden = true;
+  },
+};
 async function startAI() {
   try { localStorage.removeItem("aiReviewDone"); } catch {}
   rv.found = null;
@@ -1093,9 +1258,12 @@ async function startAI() {
   };
   let res = null, err = null;
   try {
+    aiStudio.start(refs);
     res = await aiGenerate({ refs, skip, only: window.AI_ONLY || null, workers: window.AI_WORKERS || aiWorkers(), stopper, onSave: save,
+      onEvent: (e) => aiStudio.event(e),
       onStatus: (text, frac) => { aiMsg(text); $("ai-bar").style.width = `${Math.round(frac * 100)}%`; } });
   } catch (e) { err = e; }
+  aiStudio.stop(res, err);
   aiRun.stopper = null;
   $("ai-stop").hidden = true; $("ai-track").hidden = true; $("ai-model-file").disabled = false;
   await loadCollection();
