@@ -38,6 +38,7 @@ check(/글꼴 파일\(TTF\)/.test(guide.lede) && /AI/.test(guide.lede), "첫 화
 check(guide.how.length === 4 && /조각/.test(guide.how.join()), `원리 4가지: ${guide.how.join(" / ")}`);
 check(guide.steps === 6, "사용 방법 여섯 단계에 단계마다 쉬운 설명");
 check(guide.faq >= 5, `자주 묻는 질문 ${guide.faq}개`);
+check(/그저 평범한 내 필적/.test(await page.textContent("#home-spec")), "첫 화면 문장은 자취의 기본 문장");
 check(await page.$eval("#form-thumb", (e) => !e.firstChild) === true, "양식 미리보기는 양식 화면을 열 때 그림");
 
 // 다른 화면에 있다가 다시 켜도 첫 화면(소개)부터 열린다

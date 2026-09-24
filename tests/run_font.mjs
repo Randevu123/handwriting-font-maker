@@ -39,7 +39,12 @@ const LAYOUT = JSON.parse(fs.readFileSync(path.join(root, "form", "layout.json")
 const N = [...LAYOUT.chars].filter((c) => !(LAYOUT.optional || "").includes(c)).length;
 // 사진에서 일부러 비운 필수 칸 6개 (tests/make_photos.mjs BLANK 중 영문 2칸을 뺀 것)
 check(new RegExp(`직접 쓴 글자 ${N - 6}자`).test(status), `글꼴 만들기: ${status} (${buildMs}ms)`);
+// 기본 문장은 자취의 문장
+check(/^그저 평범한 내 필적, 세상 깊은 곳 영원한 디지털 흔적으로 자취를 남겨 펼쳐줘요\.$/.test(await page.inputValue("#pv-text")), "미리보기 기본 문장은 자취의 문장");
 // 시험 사진에서 '2' 칸은 일부러 비워 두었으므로 '2'만 빠져 있어야 한다
+await page.fill("#pv-text", "오늘 날씨가 참 좋다 2026");
+await page.dispatchEvent("#pv-text", "input");
+await page.waitForFunction(() => document.body.dataset.pvReady && document.body.dataset.pvMissing === "2", null, { timeout: 60000 }).catch(() => {});
 check(await page.evaluate(() => document.body.dataset.pvMissing) === "2", "'오늘 날씨가 참 좋다 2026': 일부러 비운 '2'만 기본 글꼴, 나머지는 손글씨");
 const usesFont = await page.evaluate(() => { const f = getComputedStyle(document.getElementById("pv-out")).fontFamily; return /HandPreview/.test(f) && [...document.fonts].some((x) => /HandPreview/.test(x.family) && x.status === "loaded"); });
 check(usesFont, "미리보기가 만든 글꼴을 쓰고, 브라우저가 글꼴을 문제없이 읽음");

@@ -1595,7 +1595,8 @@ document.addEventListener("keydown", (e) => {
 
 // ================= 처음 화면: 다음에 할 일, 진행, 내 글씨로 쓴 문장 =================
 const DESKTOP = window.desktop && window.desktop.isDesktop ? window.desktop : null;
-const HOME_TEXT = "죽는 날까지 하늘을 우러러\n한 점 부끄럼이 없기를";
+// 자취의 기본 문장 (첫 화면과 미리보기)
+const HOME_TEXT = "그저 평범한 내 필적, 세상 깊은 곳 영원한 디지털 흔적으로 자취를 남겨 펼쳐줘요.";
 function homeText() { try { return localStorage.getItem("homeText") || HOME_TEXT; } catch { return HOME_TEXT; } }
 function fontSaved() { try { return localStorage.getItem("fontSaved") === "1"; } catch { return false; } }
 // 지금 해야 할 한 가지
