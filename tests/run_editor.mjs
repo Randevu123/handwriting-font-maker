@@ -52,6 +52,7 @@ const at = (x, y) => page.evaluate(([x, y]) => { const b = $("ed-canvas").getBou
 const tap = async (x, y) => { const [cx, cy] = await at(x, y); await page.mouse.click(cx, cy); };
 
 check(await page.$eval("#ed-pencil", (e) => e.getAttribute("aria-pressed")) === "true", "처음 도구는 연필");
+check(!(await page.isVisible("#ed-rv")) && !(await page.isVisible("#rv-ok")) && (await page.textContent("#ed-save")).trim() === "저장", "검수가 아닐 때는 검수 막대와 '이상 없음'이 없고 단추는 '저장'");
 // 굵기 1칸으로 칸 하나 찍기
 await page.$eval("#ed-size", (e) => { e.value = "1"; e.dispatchEvent(new Event("input")); });
 await tap(20, 20);

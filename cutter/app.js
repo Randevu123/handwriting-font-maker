@@ -921,70 +921,69 @@ $("rv-bulk").addEventListener("click", async (e) => {
   if (!rv.found.some((x) => !isReviewed(x.g))) setAiReviewDone(true);
   renderReviewPanel(); renderAll();
 });
-// 검수 창
+// 검수: 이상해 보이는 글자를 하나씩 고치기 창에 바로 연다.
+// 고치기 창 위에 찾은 것과 진행 막대, 아래에 '이상 없음'과 '저장하고 다음'이 생긴다. 다 보면 '검수 끝' 창.
+const rvModeName = () => rv.mode === "ai" ? "AI 글자 검수" : "직접 쓴 글자 검수";
 function openReview(mode, list) {
   Object.assign(rv, { mode, list, i: 0 });
-  $("rv-mode").textContent = mode === "ai" ? "AI 글자 검수" : "직접 쓴 글자 검수";
-  $("review").hidden = false;
+  delete document.body.dataset.rvDone;
   rvShow();
 }
 function closeReview() {
   $("review").hidden = true;
   if (rv.mode === "ai") renderReviewPanel();
-  renderHome();
+  renderAll();
 }
 function rvShow() {
-  const n = rv.list.length, done = rv.i >= n;
-  $("rv-body").hidden = done; $("rv-foot").hidden = done; $("rv-done").hidden = !done;
-  $("rv-prog").style.width = `${Math.round((Math.min(rv.i, n) / Math.max(n, 1)) * 100)}%`;
-  $("rv-count").textContent = `${Math.min(rv.i + 1, n)} / ${n}`;
-  if (done) {
+  const n = rv.list.length;
+  if (rv.i >= n) {
+    ed.review = false; $("editor").hidden = true;
     if (rv.mode === "ai") setAiReviewDone(true);
-    $("rv-title").textContent = "검수 끝";
+    $("rv-title").textContent = rvModeName();
     $("rv-done-text").textContent = `이상해 보이던 글자 ${n}자를 모두 확인했습니다.`;
     $("rv-done-next").hidden = rv.mode !== "ai";
+    $("review").hidden = false;
     document.body.dataset.rvDone = "1";
     return;
   }
   const { g, iss } = rv.list[rv.i];
-  $("rv-title").textContent = `"${g.char}" ${iss.map((it) => it.label).join(" · ")}`;
-  $("rv-reasons").replaceChildren(...iss.map((it) => { const li = document.createElement("li"); li.textContent = it.label + (REVIEW_TIP[it.type] ? ` — ${REVIEW_TIP[it.type]}` : ""); return li; }));
-  $("rv-erase").hidden = !iss.some((it) => it.erasable);
-  $("rv-prev").disabled = rv.i === 0;
-  for (const id of ["rv-mini-l", "rv-mini-m", "rv-mini-s"]) $(id).src = g.png;
-  const img = new Image();
-  img.onload = () => {
-    const cv = $("rv-canvas"), s = img.naturalWidth, k = cv.width / s, x = cv.getContext("2d");
-    x.imageSmoothingEnabled = false;
-    x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
-    x.drawImage(img, 0, 0, cv.width, cv.height);
-    x.strokeStyle = "#d23f2c"; x.lineWidth = 3;
-    for (const it of iss) for (const b of it.boxes) { const p = 4; x.strokeRect(b.x0 * k - p, b.y0 * k - p, (b.x1 - b.x0) * k + 2 * p, (b.y1 - b.y0) * k + 2 * p); }
-  };
-  img.src = g.png;
   document.body.dataset.rvChar = g.char;
+  openEditor(g.char, g, null, { review: iss, after: (rec) => { rv.list[rv.i].g = rec; rv.i++; rvShow(); } });
 }
+// 고치기 창을 검수용으로 꾸민다 (openEditor에서 부른다)
+function rvDecorate(iss) {
+  const n = rv.list.length, g = rv.list[rv.i].g;
+  $("ed-rv").hidden = !iss; $("rv-ok").hidden = !iss;
+  $("rv-erase").hidden = !iss || !iss.some((it) => it.erasable);
+  $("ed-save-t").textContent = iss ? "저장하고 다음" : "저장";
+  if (!iss) return;
+  $("rv-mode").textContent = rvModeName();
+  $("rv-prog").style.width = `${Math.round((rv.i / Math.max(n, 1)) * 100)}%`;
+  $("rv-count").textContent = `${rv.i + 1} / ${n}`;
+  $("rv-prev").disabled = rv.i === 0;
+  $("ed-title").textContent = `"${g.char}" ${iss.map((it) => it.label).join(" · ")}`;
+  $("rv-reasons").replaceChildren(...iss.map((it) => { const li = document.createElement("li"); li.textContent = it.label + (REVIEW_TIP[it.type] ? ` — ${REVIEW_TIP[it.type]}` : ""); return li; }));
+}
+const edEdited = () => ed.hist.length > 1;
 async function rvOk() {
   const cur = rv.list[rv.i];
-  if (!cur) return;
+  // 다음 글자가 아직 열리는 중이면(빠르게 두 번 누름) 무시한다
+  if (!cur || !ed.review || ed.g !== cur.g || edEdited()) return;
   if (!isReviewed(cur.g)) { const rec = { ...cur.g, reviewed: hash(cur.g.png) }; await putGlyph(rec); cur.g = rec; }
   rv.i++; rvShow();
 }
-async function rvErase() {
-  const cur = rv.list[rv.i];
-  if (!cur || !cur.iss.some((it) => it.erasable)) return;
-  const png = await erasedPng(cur.g, cur.iss), rec = { ...cur.g, png, orig: cur.g.orig || cur.g.png, reviewed: hash(png) };
-  await putGlyph(rec); cur.g = rec;
-  rv.i++; rvShow(); renderAll();
-}
-function rvFix() {
-  const cur = rv.list[rv.i];
-  if (!cur) return;
-  openEditor(cur.g.char, cur.g, null, { after: (rec) => { cur.g = rec; rv.i++; rvShow(); } });
+// 표시된 부분 지우기: 고치기 화면의 그림에서 지운다 (되돌리기 가능). 저장은 '저장하고 다음'으로
+function rvErase() {
+  if (!ed.review || !ed.review.some((it) => it.erasable)) return;
+  const c = ed.data, x = c.getContext("2d"), im = x.getImageData(0, 0, c.width, c.height), a = new Float32Array(c.width * c.height);
+  for (let i = 0; i < a.length; i++) a[i] = im.data[i * 4 + 3] / 255;
+  const out = eraseIssuePixels({ a, s: c.width }, ed.review.filter((it) => it.erasable).flatMap((it) => it.px));
+  for (let i = 0; i < a.length; i++) im.data[i * 4 + 3] = Math.round(out.a[i] * 255);
+  x.putImageData(im, 0, 0);
+  edCommit(); edView();
 }
 $("rv-ok").addEventListener("click", rvOk);
 $("rv-erase").addEventListener("click", rvErase);
-$("rv-fix").addEventListener("click", rvFix);
 $("rv-prev").addEventListener("click", () => { if (rv.i > 0) { rv.i--; rvShow(); } });
 $("rv-skip-all").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
@@ -993,6 +992,7 @@ $("rv-skip-all").addEventListener("click", async (e) => {
   const rest = rv.list.slice(rv.i).filter((x) => !isReviewed(x.g));
   await tx("glyphs", "readwrite", (st) => { for (const x of rest) { x.g = { ...x.g, reviewed: hash(x.g.png) }; st.put(x.g); } });
   for (const x of rest) { if (x.g.ai) col.ai.set(x.g.char, x.g); else { const l = col.byChar.get(x.g.char); const k = l ? l.findIndex((y) => y.id === x.g.id) : -1; if (k >= 0) l[k] = x.g; } }
+  colVersion++;
   rv.i = rv.list.length; rvShow();
 });
 $("rv-close").addEventListener("click", closeReview);
@@ -1012,15 +1012,6 @@ $("rv-hand").addEventListener("click", async () => {
   if (found.length) openReview("hand", found);
 });
 // 검수 창 단축키
-document.addEventListener("keydown", (e) => {
-  if ($("review").hidden || !$("editor").hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (rv.i >= rv.list.length) return;
-  const k = e.key.toLowerCase();
-  if (k === "enter" || k === "arrowright") { e.preventDefault(); rvOk(); }
-  else if (k === "arrowleft") { e.preventDefault(); if (rv.i > 0) { rv.i--; rvShow(); } }
-  else if (k === "e") { e.preventDefault(); rvFix(); }
-  else if (k === "d") { e.preventDefault(); rvErase(); }
-});
 
 // ================= 이미 모은 글자를 가운데로 =================
 // 직접 쓴 글자(후보 모두)의 잉크 상자 가운데를 그림 가운데로 옮긴다. 크기는 그대로.
@@ -1191,9 +1182,10 @@ async function openEditor(ch, g, back = null, opts = {}) {
   orig.width = data.width; orig.height = data.height;
   const oc = orig.getContext("2d");
   oc.drawImage(o, 0, 0); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#e0584a"; oc.fillRect(0, 0, orig.width, orig.height);
-  Object.assign(ed, { ch, g, back, after: opts.after || null, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, moving: null, pan: null, last: null, hover: null, zoom: 1 });
+  Object.assign(ed, { ch, g, back, after: opts.after || null, review: opts.review || null, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, moving: null, pan: null, last: null, hover: null, zoom: 1 });
   $("ed-title").textContent = `"${ch}" 고치기${g.ai ? " (AI가 만든 글자)" : ""}`;
   $("ed-reset").hidden = !g.orig;
+  rvDecorate(ed.review);
   setTool(edTool);
   $("editor").hidden = false;
   edView(); edMini(); edButtons();
@@ -1238,7 +1230,9 @@ function showEdSize() {
 const edHard = () => +$("ed-hard").value / 100;
 // 붓 반지름: 펜은 굵기의 절반(굵기 값 × 2가 지름), 부드러운 지우개는 굵기 칸 수가 지름
 const edRadius = () => ed.tool === "pen" ? +$("ed-size").value : Math.max(1, +$("ed-size").value / 2);
-function edButtons() { $("ed-undo").disabled = ed.hist.length < 2; $("ed-redo").disabled = !ed.redo.length; $("ed-zoom-val").textContent = `${ed.zoom}배`; edNote(); }
+function edButtons() {
+  if (ed.review) { $("rv-ok").disabled = edEdited(); $("rv-ok").title = edEdited() ? "고친 내용이 있습니다. '저장하고 다음'을 누르거나 되돌리세요." : ""; }
+  $("ed-undo").disabled = ed.hist.length < 2; $("ed-redo").disabled = !ed.redo.length; $("ed-zoom-val").textContent = `${ed.zoom}배`; edNote(); }
 // 화면 캔버스 다시 그리기: 흰 바탕, (겹쳐 보기), 글자, 칸 격자, 가운데 십자, 붓 자리
 function edView() {
   if (!ed.data) return;
@@ -1260,6 +1254,11 @@ function edView() {
   }
   ctx.strokeStyle = "rgba(47,74,122,.35)"; ctx.setLineDash([k * 2, k * 2]); ctx.beginPath();
   ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, W); ctx.moveTo(0, W / 2); ctx.lineTo(W, W / 2); ctx.stroke(); ctx.setLineDash([]);
+  if (ed.review) {
+    ctx.strokeStyle = "#d23f2c"; ctx.lineWidth = Math.max(2, k / 2); ctx.setLineDash([k * 2, k]);
+    for (const it of ed.review) for (const b of it.boxes) ctx.strokeRect((b.x0 - 1.5) * k, (b.y0 - 1.5) * k, (b.x1 - b.x0 + 3) * k, (b.y1 - b.y0 + 3) * k);
+    ctx.setLineDash([]); ctx.lineWidth = 1;
+  }
   if (ed.hover && ed.tool !== "hand" && ed.tool !== "move") {
     const n = +$("ed-size").value * (ed.tool === "pen" ? 2 : 1);
     ctx.strokeStyle = ed.tool === "eraser" ? "#d23f2c" : "#2f4a7a"; ctx.lineWidth = Math.max(1, k / 4);
@@ -1370,9 +1369,11 @@ function edZoom(dir, fx = 0.5, fy = 0.5) {
   edButtons();
 }
 async function saveEdit() {
+  if (ed.review && (!ed.after || !rv.list[rv.i] || ed.g !== rv.list[rv.i].g)) return; // 검수: 다음 글자가 열리는 중
   const png = ed.data.toDataURL("image/png"), after = ed.after;
   const rec = { ...ed.g, png, orig: ed.g.orig || ed.g.png, centered: false };
   if (after) rec.reviewed = hash(png); // 검수 중에 고친 글자는 확인한 것으로
+  if (ed.review) { ed.after = null; await putGlyph(rec); after(rec); return; }
   await tx("glyphs", "readwrite", (g) => g.put(rec));
   await loadCollection();
   ed.after = null;
@@ -1383,6 +1384,7 @@ async function saveEdit() {
 }
 function closeEditor() {
   $("editor").hidden = true;
+  if (ed.review) { ed.review = null; closeReview(); } // 검수 중에 닫으면 검수를 멈춘다 (확인한 글자는 남는다)
   const back = ed.back;
   ed.back = null;
   if (back) showTab(back);
@@ -1694,6 +1696,8 @@ document.addEventListener("keydown", (e) => {
   if (mod && k === "z") { e.preventDefault(); e.shiftKey ? edRedo() : edUndo(); }
   else if (mod && k === "y") { e.preventDefault(); edRedo(); }
   else if (mod) return;
+  else if (ed.review && k === "enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); edEdited() ? saveEdit() : rvOk(); }
+  else if (ed.review && k === "d") { e.preventDefault(); rvErase(); }
   else if (k === "+" || k === "=") edZoom(1);
   else if (k === "-") edZoom(-1);
   else if ({ b: 1, e: 1, p: 1, m: 1, h: 1 }[k]) { setTool({ b: "pencil", e: "eraser", p: "pen", m: "move", h: "hand" }[k]); edView(); }
