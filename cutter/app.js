@@ -558,6 +558,9 @@ function renderBatch() {
   if (needPage) msgs.push(`장 번호를 골라야 하는 사진이 ${needPage}장 있습니다. 고르지 않으면 넣지 않습니다.`);
   if (failed) msgs.push(`모서리를 찾지 못한 사진 ${failed}장은 빼고 넣습니다.`);
   if (twice.length) msgs.push(`${twice.join(", ")}이 두 번 이상 있습니다. 같은 글자는 후보로 쌓입니다.`);
+  // 이번에 넣으면 4부째(이상)가 되는 장: 더 써도 효과가 거의 없다고 알려 준다 (넣는 것은 괜찮다)
+  const many = [...pageCount].filter(([p, n]) => pageCopies(p) + n >= COPIES_ENOUGH).map(([p]) => `${p}장`);
+  if (many.length && !batchSaved) msgs.push(`${many.join(", ")}은 이번까지 ${COPIES_ENOUGH}부 이상입니다. ${COPIES_ENOUGH}부부터는 AI가 더 나아지는 효과가 거의 없어서, 더 쓰지 않아도 됩니다. (넣는 것은 괜찮아요)`);
   const dup = ready.reduce((a, it) => a + keptCuts(it).filter((c) => col.byChar.has(c.char)).length, 0);
   const unnamed = ready.reduce((a, it) => a + unnamedBlanks(it).length, 0);
   if (unnamed) msgs.push(`빈 칸에 쓴 글자 ${unnamed}개는 무슨 글자인지 아직 적지 않아서 넣지 않습니다.`);
@@ -1101,6 +1104,13 @@ function aiInputs() {
   for (const [c, g] of col.ai) if (g.orig) skip.add(c);
   return { refs, skip, cands };
 }
+// 양식을 몇 부 썼는지: 그 장 글자들의 후보 수 가운데값 (몇 자만 다시 쓴 종이는 거의 영향이 없다)
+const COPIES_ENOUGH = 4; // 이만큼부터는 더 써도 AI가 나아지는 효과가 거의 없다 (ai/README.md 표본 시험)
+function pageCopies(p) {
+  const n = pageCells(p).filter((c) => c && !OPTIONAL.has(c)).map((c) => (col.byChar.get(c) || []).length).sort((a, b) => a - b);
+  return n.length ? n[Math.floor(n.length / 2)] : 0;
+}
+const copiesWritten = () => Math.max(0, ...Array.from({ length: PAGES }, (_, i) => pageCopies(i + 1)));
 // AI 본보기: 고른 후보는 늘, 나머지 후보는 검수에서 이상이 없을 때만(점·칸 선 조각이 있으면 뺀다. 확인한 것은 넣는다)
 async function aiTrainRefs() {
   const out = [];
@@ -1133,6 +1143,7 @@ async function renderAIPanel() {
     : `본보기 ${refs.length}자${cands > refs.length ? `(여러 번 쓴 후보까지 ${cands}개를 모두 봅니다)` : ""}로 ${plan.targets.length.toLocaleString("ko-KR")}자를 만들 수 있습니다.` +
       (plan.lack.length ? ` 아직 없는 조각(${plan.lack.join(" ")})이 들어간 글자는 만들 수 없습니다.` : "") +
       (col.ai.size ? ` 지금 있는 AI 글자는 새로 만든 것으로 바뀝니다${fixed ? ` (손으로 고친 ${fixed}자는 그대로)` : ""}.` : "") +
+      (copiesWritten() >= COPIES_ENOUGH ? ` 양식을 ${copiesWritten()}부 썼습니다. ${COPIES_ENOUGH}부부터는 더 써도 AI가 나아지는 효과가 거의 없어요.` : "") +
       " 보통 컴퓨터에서 20~40분쯤 걸리고, 그동안 이 창을 열어 두면 됩니다.";
   $("ai-run").disabled = !rec || !plan.targets.length || !!aiRun.stopper;
 }
@@ -1637,7 +1648,7 @@ function stepStates() {
   const { got, left, choice } = counts(), n = nextStep();
   const st = [
     { tab: "form", t: "양식 인쇄", done: col.byChar.size > 0, small: col.byChar.size ? "인쇄해서 썼어요" : "A4 4장",
-      desc: "A4 4장(영문 1장은 선택)을 인쇄해 검은 펜으로 칸마다 한 글자씩 씁니다. 2부를 쓰면 글꼴에는 마음에 드는 글씨를 고르고, AI는 두 부를 모두 보고 배웁니다." },
+      desc: "A4 4장(영문 1장은 선택)을 인쇄해 검은 펜으로 칸마다 한 글자씩 씁니다. 2~3부를 쓰면 글꼴에는 마음에 드는 글씨를 고르고, AI는 모두 보고 배웁니다. 4부부터는 효과가 거의 없어요." },
     { tab: "add", t: "사진 넣기", done: left === 0, small: left === 0 ? "필수 글자를 다 모았어요" : `${got} / ${REQUIRED.length}자`,
       desc: "종이 네 모서리의 검은 네모가 모두 나오게 찍어 넣으면, 장 번호를 읽고 칸마다 글씨를 잘라 모읍니다." },
     { tab: "status", t: "글자 다듬기", done: left === 0 && choice === 0, small: choice ? `고를 글자 ${choice}자` : left === 0 ? "고를 글자 없음" : "고르고 고치기",
