@@ -103,8 +103,8 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^=
 const pngOrNull = (v) => (typeof v === "string" && v.startsWith("data:image/png") ? v : null);
 function buildBackup() {
   const glyphs = [];
-  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}), ...(g.centered ? { centered: true } : {}) });
-  for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true, ...(g.orig ? { orig: g.orig } : {}) });
+  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}), ...(g.centered ? { centered: true } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}) });
+  for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true, ...(g.orig ? { orig: g.orig } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}) });
   return { format: BACKUP_FORMAT, version: 1, createdAt: new Date().toISOString(), totalChars: CHARS.length, glyphs };
 }
 
@@ -156,7 +156,7 @@ async function loadBackup(file) {
         // 손으로 고친 AI 글자는 새로 만든 AI 글자로 덮지 않는다 (고친 것이 담긴 백업이면 그것으로 바꾼다)
         if (old && old.orig && !orig) { aiKept++; continue; }
         if (old) g.delete(old.id);
-        g.add({ char: it.char, png: it.png, page: 0, addedAt: it.addedAt || Date.now(), ai: true, ...(orig ? { orig } : {}) });
+        g.add({ char: it.char, png: it.png, page: 0, addedAt: it.addedAt || Date.now(), ai: true, ...(orig ? { orig } : {}), ...(typeof it.reviewed === "string" ? { reviewed: it.reviewed } : {}) });
       }
     });
     await loadCollection();
@@ -171,7 +171,7 @@ async function loadBackup(file) {
     await tx(["glyphs", "picks"], "readwrite", (g, p) => {
       for (const it of fresh) {
         const orig = pngOrNull(it.orig);
-        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig, centered: it.centered === true } : {}) });
+        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig, centered: it.centered === true } : {}), ...(typeof it.reviewed === "string" ? { reviewed: it.reviewed } : {}) });
         r.onsuccess = () => {
           ids.push(r.result);
           // 후보가 하나뿐이면 그것을, 여럿이면 백업에서 고른 것만 쓴다 (안 고른 글자는 계속 '고를 글자')
@@ -792,9 +792,209 @@ async function clearAI(btn) {
   btn.dataset.armed = ""; btn.textContent = "AI 글자 모두 지우기";
   const ids = [...col.ai.values()].map((g) => g.id);
   await tx("glyphs", "readwrite", (g) => { for (const id of ids) g.delete(id); });
+  try { localStorage.removeItem("aiReviewDone"); } catch {}
+  rv.found = null;
   await loadCollection();
   renderAll();
 }
+
+// ================= 검수: 이상해 보이는 글자만 하나씩 (review.js) =================
+// mode "ai": 5단계 AI 글자 다듬기, "hand": 3단계 '이상한 글자 찾기'
+// 확인한 글자는 글자 기록에 reviewed(그림의 지문)를 남긴다. 그림이 바뀌면 다시 검사한다.
+const rv = { mode: null, list: [], i: 0, found: null, scanning: false };
+const RV_WEIGHT = { line: 3, break: 2.5, smudge: 2, speck: 1.5, crowd: 1 };
+const isReviewed = (g) => g.reviewed === hash(g.png);
+function aiReviewDone() { try { return localStorage.getItem("aiReviewDone") === "1"; } catch { return false; } }
+function setAiReviewDone(v) { try { v ? localStorage.setItem("aiReviewDone", "1") : localStorage.removeItem("aiReviewDone"); } catch {} }
+// 글자들을 훑어 이상해 보이는 것만 (심한 것부터)
+async function scanGlyphs(glyphs, src, onProgress) {
+  const out = [];
+  for (let i = 0; i < glyphs.length; i++) {
+    const g = glyphs[i];
+    if (!isReviewed(g)) {
+      const iss = inspectGlyph(await glyphAlpha(g.png), g.char, src);
+      if (iss.length) out.push({ g, iss, score: iss.reduce((t, x) => t + RV_WEIGHT[x.type] * (x.count || 1), 0) });
+    }
+    if (i % 40 === 0) { if (onProgress) onProgress(i / glyphs.length); await new Promise((r) => setTimeout(r)); }
+  }
+  return out.sort((p, q) => q.score - p.score);
+}
+// 글자 기록 하나를 바꿔 저장하고, 모음(메모리)에도 바로 반영한다 (1만 자를 다시 읽지 않게)
+async function putGlyph(rec) {
+  await tx("glyphs", "readwrite", (st) => st.put(rec));
+  if (rec.ai) col.ai.set(rec.char, rec);
+  else { const l = col.byChar.get(rec.char); if (l) { const k = l.findIndex((x) => x.id === rec.id); if (k >= 0) l[k] = rec; } }
+  colVersion++;
+}
+function rvSummary(found) {
+  const cnt = {};
+  for (const f of found) for (const it of f.iss) cnt[it.type] = (cnt[it.type] || 0) + 1;
+  return Object.entries(cnt).sort((a, b) => RV_WEIGHT[b[0]] - RV_WEIGHT[a[0]]).map(([t, n]) => `${REVIEW_LABEL[t]} ${n}자`);
+}
+// 5단계 화면
+function renderReviewPanel() {
+  const aiN = col.ai.size;
+  $("rv-scan").disabled = !aiN || rv.scanning;
+  $("tab-review").querySelector(".nav-t b").textContent = "AI 글자 다듬기";
+  if (!aiN) {
+    $("rv-state").textContent = "아직 AI 글자가 없습니다. 4단계 'AI로 채우기'를 먼저 해 주세요.";
+    $("rv-sum").textContent = ""; $("rv-start").hidden = true; $("rv-types").replaceChildren(); $("rv-bulk-row").hidden = true;
+    return;
+  }
+  const f = rv.found;
+  if (!f) {
+    $("rv-state").textContent = aiReviewDone() ? "검수를 마쳤습니다. AI 글자를 다시 만들거나 고치면 다시 검사할 수 있습니다." : `AI 글자 ${aiN.toLocaleString("ko-KR")}자를 검사할 차례입니다.`;
+    $("rv-sum").textContent = "AI 글자 전체를 훑어 이상해 보이는 글자만 골라냅니다. 1만 자 기준 1분쯤 걸립니다.";
+    $("rv-start").hidden = true; $("rv-types").replaceChildren(); $("rv-bulk-row").hidden = true;
+    $("rv-scan").lastChild.textContent = "검사하기";
+    return;
+  }
+  const left = f.filter((x) => !isReviewed(x.g));
+  $("rv-scan").lastChild.textContent = "다시 검사하기";
+  $("rv-state").textContent = left.length ? `이상해 보이는 글자 ${left.length.toLocaleString("ko-KR")}자를 찾았습니다.` : "이상해 보이는 글자가 없습니다. 검수를 마쳤어요.";
+  $("rv-sum").textContent = left.length ? "나머지 글자는 확인하지 않아도 됩니다. '검수 시작'을 누르면 하나씩 보여 드립니다." : "";
+  $("rv-start").hidden = !left.length;
+  $("rv-types").replaceChildren(...rvSummary(left).map((t) => { const c = document.createElement("span"); c.className = "chip"; c.textContent = t; return c; }));
+  const easy = left.filter((x) => x.iss.every((it) => it.erasable));
+  $("rv-bulk-row").hidden = !easy.length;
+  $("rv-bulk-text").textContent = `그중 ${easy.length}자는 떨어진 점·흐린 얼룩·테두리 선만 있는 글자입니다. 하나씩 보지 않고 표시된 부분만 한꺼번에 지울 수도 있어요.`;
+}
+async function scanAI() {
+  rv.scanning = true; $("rv-scan").disabled = true; $("rv-track").hidden = false; $("rv-start").hidden = true;
+  $("rv-state").textContent = "검사하는 중입니다…";
+  const glyphs = [...col.ai.values()];
+  rv.found = await scanGlyphs(glyphs, "ai", (fr) => { $("rv-bar").style.width = Math.round(fr * 100) + "%"; $("rv-state").textContent = `검사하는 중입니다… ${Math.round(fr * 100)}%`; });
+  rv.scanning = false; $("rv-track").hidden = true;
+  if (!rv.found.length) setAiReviewDone(true);
+  renderReviewPanel(); renderHome();
+  document.body.dataset.rvScanned = String(rv.found.length);
+}
+// 표시된 부분을 지운 그림
+async function erasedPng(g, iss) {
+  const al = await glyphAlpha(g.png), px = iss.filter((it) => it.erasable).flatMap((it) => it.px);
+  const out = eraseIssuePixels(al, px), c = document.createElement("canvas");
+  c.width = c.height = out.s;
+  const x = c.getContext("2d"), im = x.createImageData(out.s, out.s);
+  for (let i = 0; i < out.a.length; i++) { im.data[i * 4] = 22; im.data[i * 4 + 1] = 24; im.data[i * 4 + 2] = 26; im.data[i * 4 + 3] = Math.round(out.a[i] * 255); }
+  x.putImageData(im, 0, 0);
+  return c.toDataURL("image/png");
+}
+$("rv-bulk").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "정말 지울까요? 한 번 더 누르기"; return; }
+  btn.dataset.armed = ""; btn.textContent = "한꺼번에 지우기"; btn.disabled = true;
+  const easy = rv.found.filter((x) => !isReviewed(x.g) && x.iss.every((it) => it.erasable));
+  for (let i = 0; i < easy.length; i++) {
+    const { g, iss } = easy[i], png = await erasedPng(g, iss);
+    const rec = { ...g, png, orig: g.orig || g.png, reviewed: hash(png) };
+    await putGlyph(rec); easy[i].g = rec;
+    if (i % 20 === 0) $("rv-bulk-msg").textContent = `지우는 중입니다… ${i}/${easy.length}`;
+  }
+  btn.disabled = false;
+  $("rv-bulk-msg").textContent = `${easy.length}자의 표시된 부분을 지웠습니다. 지운 글자는 '고치기'의 '처음 자른 모양으로'로 되돌릴 수 있습니다.`;
+  if (!rv.found.some((x) => !isReviewed(x.g))) setAiReviewDone(true);
+  renderReviewPanel(); renderAll();
+});
+// 검수 창
+function openReview(mode, list) {
+  Object.assign(rv, { mode, list, i: 0 });
+  $("rv-mode").textContent = mode === "ai" ? "AI 글자 검수" : "직접 쓴 글자 검수";
+  $("review").hidden = false;
+  rvShow();
+}
+function closeReview() {
+  $("review").hidden = true;
+  if (rv.mode === "ai") renderReviewPanel();
+  renderHome();
+}
+function rvShow() {
+  const n = rv.list.length, done = rv.i >= n;
+  $("rv-body").hidden = done; $("rv-foot").hidden = done; $("rv-done").hidden = !done;
+  $("rv-prog").style.width = `${Math.round((Math.min(rv.i, n) / Math.max(n, 1)) * 100)}%`;
+  $("rv-count").textContent = `${Math.min(rv.i + 1, n)} / ${n}`;
+  if (done) {
+    if (rv.mode === "ai") setAiReviewDone(true);
+    $("rv-title").textContent = "검수 끝";
+    $("rv-done-text").textContent = `이상해 보이던 글자 ${n}자를 모두 확인했습니다.`;
+    $("rv-done-next").hidden = rv.mode !== "ai";
+    document.body.dataset.rvDone = "1";
+    return;
+  }
+  const { g, iss } = rv.list[rv.i];
+  $("rv-title").textContent = `"${g.char}" ${iss.map((it) => it.label).join(" · ")}`;
+  $("rv-reasons").replaceChildren(...iss.map((it) => { const li = document.createElement("li"); li.textContent = it.label; return li; }));
+  $("rv-erase").hidden = !iss.some((it) => it.erasable);
+  $("rv-prev").disabled = rv.i === 0;
+  for (const id of ["rv-mini-l", "rv-mini-m", "rv-mini-s"]) $(id).src = g.png;
+  const img = new Image();
+  img.onload = () => {
+    const cv = $("rv-canvas"), s = img.naturalWidth, k = cv.width / s, x = cv.getContext("2d");
+    x.imageSmoothingEnabled = false;
+    x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
+    x.drawImage(img, 0, 0, cv.width, cv.height);
+    x.strokeStyle = "#d23f2c"; x.lineWidth = 3;
+    for (const it of iss) for (const b of it.boxes) { const p = 4; x.strokeRect(b.x0 * k - p, b.y0 * k - p, (b.x1 - b.x0) * k + 2 * p, (b.y1 - b.y0) * k + 2 * p); }
+  };
+  img.src = g.png;
+  document.body.dataset.rvChar = g.char;
+}
+async function rvOk() {
+  const cur = rv.list[rv.i];
+  if (!cur) return;
+  if (!isReviewed(cur.g)) { const rec = { ...cur.g, reviewed: hash(cur.g.png) }; await putGlyph(rec); cur.g = rec; }
+  rv.i++; rvShow();
+}
+async function rvErase() {
+  const cur = rv.list[rv.i];
+  if (!cur || !cur.iss.some((it) => it.erasable)) return;
+  const png = await erasedPng(cur.g, cur.iss), rec = { ...cur.g, png, orig: cur.g.orig || cur.g.png, reviewed: hash(png) };
+  await putGlyph(rec); cur.g = rec;
+  rv.i++; rvShow(); renderAll();
+}
+function rvFix() {
+  const cur = rv.list[rv.i];
+  if (!cur) return;
+  openEditor(cur.g.char, cur.g, null, { after: (rec) => { cur.g = rec; rv.i++; rvShow(); } });
+}
+$("rv-ok").addEventListener("click", rvOk);
+$("rv-erase").addEventListener("click", rvErase);
+$("rv-fix").addEventListener("click", rvFix);
+$("rv-prev").addEventListener("click", () => { if (rv.i > 0) { rv.i--; rvShow(); } });
+$("rv-skip-all").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "남은 글자를 모두 이상 없음으로 할까요? 한 번 더 누르기"; return; }
+  btn.dataset.armed = ""; btn.textContent = "나머지 모두 건너뛰기";
+  const rest = rv.list.slice(rv.i).filter((x) => !isReviewed(x.g));
+  await tx("glyphs", "readwrite", (st) => { for (const x of rest) { x.g = { ...x.g, reviewed: hash(x.g.png) }; st.put(x.g); } });
+  for (const x of rest) { if (x.g.ai) col.ai.set(x.g.char, x.g); else { const l = col.byChar.get(x.g.char); const k = l ? l.findIndex((y) => y.id === x.g.id) : -1; if (k >= 0) l[k] = x.g; } }
+  rv.i = rv.list.length; rvShow();
+});
+$("rv-close").addEventListener("click", closeReview);
+$("rv-done-close").addEventListener("click", closeReview);
+$("rv-done-next").addEventListener("click", () => { closeReview(); showTab("preview"); });
+$("rv-scan").addEventListener("click", scanAI);
+$("rv-start").addEventListener("click", () => openReview("ai", rv.found.filter((x) => !isReviewed(x.g))));
+// 3단계: 직접 쓴 글자(고른 후보) 중 이상한 것 찾기
+$("rv-hand").addEventListener("click", async () => {
+  const btn = $("rv-hand"), msg = $("center-msg");
+  btn.disabled = true; msg.textContent = "직접 쓴 글자를 검사하는 중입니다…";
+  const glyphs = CHARS.filter((c) => col.byChar.has(c)).map((c) => pickedGlyph(c));
+  const found = await scanGlyphs(glyphs, "hand", (fr) => { msg.textContent = `직접 쓴 글자를 검사하는 중입니다… ${Math.round(fr * 100)}%`; });
+  btn.disabled = false;
+  msg.textContent = found.length ? `이상해 보이는 글자 ${found.length}자를 찾았습니다 (${rvSummary(found).join(", ")}).` : "이상해 보이는 글자가 없습니다.";
+  document.body.dataset.rvScanned = String(found.length);
+  if (found.length) openReview("hand", found);
+});
+// 검수 창 단축키
+document.addEventListener("keydown", (e) => {
+  if ($("review").hidden || !$("editor").hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (rv.i >= rv.list.length) return;
+  const k = e.key.toLowerCase();
+  if (k === "enter" || k === "arrowright") { e.preventDefault(); rvOk(); }
+  else if (k === "arrowleft") { e.preventDefault(); if (rv.i > 0) { rv.i--; rvShow(); } }
+  else if (k === "e") { e.preventDefault(); rvFix(); }
+  else if (k === "d") { e.preventDefault(); rvErase(); }
+});
 
 // ================= 이미 모은 글자를 가운데로 =================
 // 직접 쓴 글자(후보 모두)의 잉크 상자 가운데를 그림 가운데로 옮긴다. 크기는 그대로.
@@ -856,6 +1056,8 @@ async function renderAIPanel() {
   $("ai-run").disabled = !rec || !plan.targets.length || !!aiRun.stopper;
 }
 async function startAI() {
+  try { localStorage.removeItem("aiReviewDone"); } catch {}
+  rv.found = null;
   const { refs, skip } = aiInputs();
   const old = new Map(col.ai);
   const stopper = (aiRun.stopper = {});
@@ -952,7 +1154,7 @@ function editAI(ch, back) {
   openEditor(ch, g, back);
   return true;
 }
-async function openEditor(ch, g, back = null) {
+async function openEditor(ch, g, back = null, opts = {}) {
   const img = await loadImg(g.png);
   const data = document.createElement("canvas");
   data.width = img.naturalWidth; data.height = img.naturalHeight;
@@ -963,7 +1165,7 @@ async function openEditor(ch, g, back = null) {
   orig.width = data.width; orig.height = data.height;
   const oc = orig.getContext("2d");
   oc.drawImage(o, 0, 0); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#e0584a"; oc.fillRect(0, 0, orig.width, orig.height);
-  Object.assign(ed, { ch, g, back, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, moving: null, pan: null, last: null, hover: null, zoom: 1 });
+  Object.assign(ed, { ch, g, back, after: opts.after || null, data, orig, hist: [ctx.getImageData(0, 0, data.width, data.height)], redo: [], drawing: false, moving: null, pan: null, last: null, hover: null, zoom: 1 });
   $("ed-title").textContent = `"${ch}" 고치기${g.ai ? " (AI가 만든 글자)" : ""}`;
   $("ed-reset").hidden = !g.orig;
   setTool(edTool);
@@ -1099,13 +1301,16 @@ function edZoom(dir, fx = 0.5, fy = 0.5) {
   edButtons();
 }
 async function saveEdit() {
-  const png = ed.data.toDataURL("image/png");
+  const png = ed.data.toDataURL("image/png"), after = ed.after;
   const rec = { ...ed.g, png, orig: ed.g.orig || ed.g.png, centered: false };
+  if (after) rec.reviewed = hash(png); // 검수 중에 고친 글자는 확인한 것으로
   await tx("glyphs", "readwrite", (g) => g.put(rec));
   await loadCollection();
+  ed.after = null;
   closeEditor();
   renderAll();
   if (detailChar && !rec.ai) openDetail(detailChar);
+  if (after) after(rec);
 }
 function closeEditor() {
   $("editor").hidden = true;
@@ -1125,6 +1330,7 @@ function showTab(name) {
   if (name === "home") renderHome();
   if (name === "form") renderFormThumb();
   if (name === "preview") refreshPreview();
+  if (name === "review") renderReviewPanel();
 }
 function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); renderHome(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else closeDetail(); } }
 
@@ -1138,7 +1344,7 @@ function syncDrawer() {
 function closeDetail() { $("detail").hidden = true; detailChar = null; syncDrawer(); }
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (!$("editor").hidden) closeEditor(); else if (!$("detail").hidden) closeDetail();
+  if (!$("editor").hidden) closeEditor(); else if (!$("review").hidden) closeReview(); else if (!$("detail").hidden) closeDetail();
 });
 
 // ================= 처음 화면: 다음에 할 일, 진행, 내 글씨로 쓴 문장 =================
@@ -1157,6 +1363,7 @@ function nextStep() {
   }
   if (choice > 0) return { tab: "status", filter: "choice", icon: "i-pen", title: `고를 글자 ${choice}자를 골라 주세요`, desc: "같은 글자를 여러 번 쓴 것이 있어요. 가장 마음에 드는 글씨 하나를 고르면 됩니다.", btn: "차례로 고르기" };
   if (!col.ai.size) return { tab: "ai", icon: "i-spark", title: "나머지 한글을 AI로 채워요", desc: "직접 쓴 글씨체로 나머지 한글을 이 컴퓨터 안에서 만듭니다. 20~40분쯤 걸립니다.", btn: "AI로 채우러 가기" };
+  if (!aiReviewDone()) return { tab: "review", icon: "i-search", title: "AI 글자 중 이상한 것만 확인해요", desc: "떨어진 점이나 끊긴 획처럼 이상해 보이는 글자만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 됩니다.", btn: "AI 글자 검수하러 가기" };
   return { tab: "preview", icon: "i-font", title: fontSaved() ? "글꼴을 다시 저장할 수 있어요" : "글꼴 파일로 저장해요", desc: "문장을 쳐서 미리 보고, 굵기와 크기를 다듬은 뒤 글꼴 파일(.ttf)로 저장합니다.", btn: "글꼴 만들러 가기" };
 }
 function stepStates() {
@@ -1166,6 +1373,7 @@ function stepStates() {
     { tab: "add", t: "사진 넣기", done: left === 0, small: left === 0 ? "필수 글자를 다 모았어요" : `${got} / ${REQUIRED.length}자` },
     { tab: "status", t: "글자 다듬기", done: left === 0 && choice === 0, small: choice ? `고를 글자 ${choice}자` : left === 0 ? "고를 글자 없음" : "고르고 고치기" },
     { tab: "ai", t: "AI로 채우기", done: col.ai.size > 0, small: col.ai.size ? `AI 글자 ${col.ai.size.toLocaleString("ko-KR")}자` : "나머지 1만 1천 자" },
+    { tab: "review", t: "AI 글자 다듬기", done: col.ai.size > 0 && aiReviewDone(), small: col.ai.size && aiReviewDone() ? "검수 마침" : "이상한 것만 확인" },
     { tab: "preview", t: "글꼴 만들기", done: fontSaved(), small: fontSaved() ? "저장했어요" : "미리 보고 저장" },
   ];
   for (const s of st) s.state = s.tab === n.tab ? "next" : s.done ? "done" : "";

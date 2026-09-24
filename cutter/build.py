@@ -15,6 +15,7 @@ out = out.replace("/*SHEET_JS*/", (HERE.parent / "form" / "logo" / "logo.js").re
                   + (HERE.parent / "form" / "sheet.js").read_text(encoding="utf-8"))
 out = out.replace("/*FONT_JS*/", (HERE / "font.js").read_text(encoding="utf-8").replace(
     "/*FALLBACK*/null", (HERE / "fallback" / "latin.json").read_text(encoding="utf-8")))
+out = out.replace("/*REVIEW_JS*/", (HERE / "review.js").read_text(encoding="utf-8"))
 out = out.replace("/*AI_JS*/", (HERE / "ai.js").read_text(encoding="utf-8"))
 out = out.replace("/*APP_JS*/", (HERE / "app.js").read_text(encoding="utf-8"))
 layout = (HERE.parent / "form" / "layout.json").read_text(encoding="utf-8")

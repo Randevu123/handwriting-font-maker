@@ -162,7 +162,7 @@
   .mini-stats div { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; }
   .mini-stats b { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .mini-stats span { font-size: 12.5px; color: var(--muted); }
-  .journey { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .journey { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
   .j-step { display: grid; gap: 6px; align-content: start; text-align: left; font: inherit; color: inherit; cursor: pointer;
             background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
   .j-step:hover { border-color: var(--line-2); }
@@ -297,6 +297,21 @@
   @media (pointer: coarse) { .ed-keys { display: none; } }
   .dialog-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
 
+  /* ===== 검수 ===== */
+  #review { z-index: 45; }
+  .review-dialog { width: min(880px, 100%); }
+  .rv-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 22px; align-items: start; }
+  .rv-stage { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; width: min(100%, 480px); aspect-ratio: 1; }
+  #rv-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .rv-side { display: grid; gap: 8px; align-content: start; }
+  #rv-reasons li { font-weight: 700; }
+  #rv-mini-l { width: 64px; height: 64px; } #rv-mini-m { width: 32px; height: 32px; } #rv-mini-s { width: 18px; height: 18px; }
+  .rv-side .ed-minis { width: fit-content; }
+  #rv-prog { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .2s; }
+  #rv-bar { height: 100%; width: 0; background: var(--navy); border-radius: 999px; }
+  .rv-done { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 30px 10px; }
+  @media (max-width: 880px) { .rv-body { grid-template-columns: 1fr; } }
+
   /* ===== 4 AI ===== */
   .ai-hero { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; }
   #ai-model-state { font-size: 15px; color: var(--ink); }
@@ -361,6 +376,7 @@
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
 </svg>
 
 <div class="app" id="app">
@@ -378,8 +394,10 @@
         <span class="num">3</span><span class="nav-t"><b>글자 다듬기</b><small id="st-status">고르고 고치기</small></span></button>
       <button type="button" role="tab" class="nav-btn" data-tab="ai" id="tab-ai" aria-selected="false">
         <span class="num">4</span><span class="nav-t"><b>AI로 채우기</b><small id="st-ai">나머지 1만 1천 자</small></span></button>
+      <button type="button" role="tab" class="nav-btn" data-tab="review" id="tab-review" aria-selected="false">
+        <span class="num">5</span><span class="nav-t"><b>AI 글자 다듬기</b><small id="st-review">이상한 것만 확인</small></span></button>
       <button type="button" role="tab" class="nav-btn" data-tab="preview" id="tab-preview" aria-selected="false">
-        <span class="num">5</span><span class="nav-t"><b>글꼴 만들기</b><small id="st-preview">미리 보고 저장</small></span></button>
+        <span class="num">6</span><span class="nav-t"><b>글꼴 만들기</b><small id="st-preview">미리 보고 저장</small></span></button>
     </nav>
     <div class="side-foot">
       <button type="button" role="tab" class="nav-btn" data-tab="backup" id="tab-backup" aria-selected="false">
@@ -434,7 +452,7 @@
             <div><b id="home-latin">0</b><span>영문(선택)</span></div>
           </div>
         </section>
-        <nav class="journey" id="journey" aria-label="다섯 단계"></nav>
+        <nav class="journey" id="journey" aria-label="여섯 단계"></nav>
       </div>
     </div>
 
@@ -558,7 +576,10 @@
             <button class="chip" type="button" data-filter="left" id="f-left" aria-pressed="false">빠진 글자</button>
             <button class="chip" type="button" data-filter="choice" id="f-choice" aria-pressed="false">고를 글자</button>
           </div>
-          <button class="btn quiet small" id="center-all" type="button">모인 글자 모두 가운데로 옮기기</button>
+          <div class="row">
+            <button class="btn quiet small" id="rv-hand" type="button"><svg class="ic"><use href="#i-search"/></svg>이상한 글자 찾기</button>
+            <button class="btn quiet small" id="center-all" type="button">모인 글자 모두 가운데로 옮기기</button>
+          </div>
         </div>
         <p class="hint" id="center-msg" role="status">흐린 칸은 아직 없는 글자, 주황 테두리는 고를 후보가 있는 글자입니다.</p>
         <div class="chars" id="chars"></div>
@@ -616,11 +637,41 @@
       </section>
     </div>
 
-    <!-- ===================== 5 글꼴 만들기 ===================== -->
+    <!-- ===================== 5 AI 글자 다듬기 (최종 검수) ===================== -->
+    <div data-panel="review" class="page" hidden>
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">5단계 · 최종 검수</p>
+          <h1>AI 글자 중 이상한 것만 골라 확인해요</h1>
+          <p class="lede">떨어진 점, 흐린 얼룩, 테두리 선, 끊긴 획, 뭉친 글자를 찾아 하나씩 보여 줍니다. 괜찮으면 '이상 없음', 아니면 '고치기'를 누르세요. 한 번 확인한 글자는 다시 보여 주지 않습니다.</p>
+        </div>
+      </header>
+      <section class="card stack" id="rv-panel">
+        <div class="ai-hero">
+          <div class="stack" style="gap:6px">
+            <p class="label" id="rv-state" style="font-size:15px;color:var(--ink)">아직 검사하지 않았습니다.</p>
+            <p class="hint" id="rv-sum">AI 글자 전체를 훑어 이상해 보이는 글자만 골라냅니다. 1만 자 기준 1분쯤 걸립니다.</p>
+          </div>
+          <div class="row">
+            <button class="btn big" id="rv-scan" type="button"><svg class="ic"><use href="#i-search"/></svg>검사하기</button>
+            <button class="btn accent big" id="rv-start" type="button" hidden>검수 시작<svg class="ic"><use href="#i-arrow"/></svg></button>
+          </div>
+        </div>
+        <div class="track" id="rv-track" hidden aria-hidden="true"><div id="rv-bar"></div></div>
+        <div class="chips" id="rv-types" aria-label="찾은 것"></div>
+        <div class="notice" id="rv-bulk-row" hidden>
+          <span id="rv-bulk-text"></span>
+          <button class="btn small" id="rv-bulk" type="button">한꺼번에 지우기</button>
+        </div>
+        <p class="hint" id="rv-bulk-msg" role="status"></p>
+      </section>
+    </div>
+
+    <!-- ===================== 6 글꼴 만들기 ===================== -->
     <div data-panel="preview" class="page" hidden>
       <header class="page-head">
         <div>
-          <p class="eyebrow">5단계</p>
+          <p class="eyebrow">6단계</p>
           <h1>미리 보고, 글꼴 파일로 저장해요</h1>
           <p class="lede">문장을 쳐 보면 지금 모인 글씨로 바로 보여 줍니다. 오른쪽에서 굵기와 크기를 다듬을 수 있습니다.</p>
         </div>
@@ -803,6 +854,45 @@
   </div>
 </div>
 
+<!-- ===================== 검수 (가운데 뜨는 창) ===================== -->
+<div class="modal" id="review" hidden>
+  <div class="dialog review-dialog" role="dialog" aria-modal="true" aria-labelledby="rv-title">
+    <div class="dialog-head">
+      <div><p class="label" id="rv-mode">AI 글자 검수</p><h2 id="rv-title">검수</h2></div>
+      <button class="btn ghost small" id="rv-close" type="button" aria-label="닫기"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="row" style="gap:12px"><div class="track" style="flex:1"><div id="rv-prog"></div></div><span class="hint" id="rv-count" style="font-variant-numeric:tabular-nums"></span></div>
+    <div class="rv-body" id="rv-body">
+      <div class="rv-stage"><canvas id="rv-canvas" width="480" height="480" aria-label="검수할 글자"></canvas></div>
+      <div class="rv-side">
+        <p class="label">찾은 것</p>
+        <ul class="tips" id="rv-reasons"></ul>
+        <p class="hint">빨간 네모가 이상해 보이는 곳입니다.</p>
+        <p class="label" style="margin-top:8px">실제 크기</p>
+        <div class="ed-minis"><img id="rv-mini-l" alt=""><img id="rv-mini-m" alt=""><img id="rv-mini-s" alt=""></div>
+        <p class="hint ed-keys">키보드: Enter 이상 없음 · E 고치기 · D 표시된 부분 지우기 · ← 이전</p>
+      </div>
+    </div>
+    <div class="rv-done" id="rv-done" hidden>
+      <svg class="ic lg" style="width:48px;height:48px;color:var(--teal)"><use href="#i-check"/></svg>
+      <h2>검수를 마쳤어요</h2>
+      <p class="hint" id="rv-done-text"></p>
+      <div class="row" style="justify-content:center"><button class="btn quiet" id="rv-done-close" type="button">닫기</button><button class="btn accent" id="rv-done-next" type="button">글꼴 만들러 가기<svg class="ic"><use href="#i-arrow"/></svg></button></div>
+    </div>
+    <div class="dialog-foot" id="rv-foot">
+      <div class="row">
+        <button class="btn quiet small" id="rv-prev" type="button">← 이전</button>
+        <button class="btn ghost small" id="rv-skip-all" type="button">나머지 모두 건너뛰기</button>
+      </div>
+      <div class="row">
+        <button class="btn quiet" id="rv-erase" type="button">표시된 부분 지우기</button>
+        <button class="btn quiet" id="rv-fix" type="button"><svg class="ic"><use href="#i-pen"/></svg>고치기</button>
+        <button class="btn accent big" id="rv-ok" type="button"><svg class="ic"><use href="#i-check"/></svg>이상 없음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="drop-veil" aria-hidden="true">여기에 놓으면 사진을 넣습니다</div>
 
 <script>
@@ -816,6 +906,9 @@
 </script>
 <script>
 /*AI_JS*/
+</script>
+<script>
+/*REVIEW_JS*/
 </script>
 <script>
 /*APP_JS*/
