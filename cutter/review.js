@@ -4,13 +4,16 @@
 //  - speck  떨어진 점: 글자 몸통에서 떨어진 아주 작은 잉크 덩어리 (먼지, 볼펜 자국)
 //  - smudge 흐린 얼룩: 진한 곳이 없는 옅은 잉크 덩어리 (AI 글자에서 잘 생김)
 //  - break  끊긴 획: 두 획 조각의 끝이 같은 방향으로 아주 가깝게 벌어져 있는 곳
+//  - thin   너무 가는 획: 같은 글자의 다른 획보다 훨씬 가늘고 긴 획이나 삐져나온 선 (자동으로 지우지 않음)
 //  - crowd  뭉친 글자: 잉크가 너무 빽빽해 획끼리 붙은 글자 (AI 글자만)
 // 모양이 예쁜지는 판단하지 않는다. 의심되는 후보만 고르고, 사람이 보고 정한다.
 "use strict";
 
 // 원래 떨어진 조각이 있는 글자: 떨어진 점으로 보지 않는다
 const REVIEW_DOT_OK = new Set([...".,:;!?ij'\"‘’“”%÷=_-"]);
-const REVIEW_LABEL = { line: "테두리 선", speck: "떨어진 점", smudge: "흐린 얼룩", break: "끊긴 획", crowd: "뭉친 글자" };
+// 자동으로 지울 수 없는 것: 고치기에서 어떻게 손보면 되는지
+const REVIEW_TIP = { thin: "고치기에서 펜으로 덧칠해 굵게 하거나, 필요 없는 선이면 지우개로 지우세요.", break: "고치기에서 펜으로 벌어진 곳을 이어 주세요." };
+const REVIEW_LABEL = { line: "테두리 선", speck: "떨어진 점", smudge: "흐린 얼룩", break: "끊긴 획", thin: "너무 가는 획", crowd: "뭉친 글자" };
 
 // 잉크가 thr보다 진한 칸을 8방향으로 이어 덩어리로 묶는다
 function reviewComponents(a, s, thr) {
@@ -61,6 +64,23 @@ function reviewDirection(c, lab, s, p, r) {
   return { ux: Math.cos(ang), uy: Math.sin(ang), elong: l1 / l2 };
 }
 
+// 획에 붙은 가는 부분이 양쪽 끝 모두 굵은 획에 이어져 있으면(획 가운데가 잠깐 가늘어진 곳) 정상으로 본다.
+// 한쪽만 붙어 삐져나온 선(펜 미끄러짐)만 가는 선으로 본다
+function reviewNeck(t, thinA, ink, s, sw) {
+  const touch = [];
+  for (const p of t.px) {
+    const x = p % s, y = (p - x) / s;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy, q = ny * s + nx;
+      if (nx >= 0 && ny >= 0 && nx < s && ny < s && ink[q] && !thinA[q]) { touch.push([x, y]); dy = dx = 2; }
+    }
+  }
+  const lim = Math.max(4, sw * 1.5) ** 2;
+  for (let i = 0; i < touch.length; i++) for (let j = i + 1; j < touch.length; j++)
+    if ((touch[i][0] - touch[j][0]) ** 2 + (touch[i][1] - touch[j][1]) ** 2 > lim) return true;
+  return false;
+}
+
 // alpha: {a, s}, src: "hand" | "ai". 돌려주는 값: [{type, label, boxes:[{x0,y0,x1,y1}], px:[칸 번호], erasable}]
 function inspectGlyph(alpha, ch, src) {
   const { a, s } = alpha, issues = [];
@@ -101,6 +121,31 @@ function inspectGlyph(alpha, ch, src) {
       if (dmin > sw * 1.2) { specks.push(c); bad.add(c.id); }
     }
     if (specks.length) issues.push({ type: "speck", boxes: specks.map(box), px: specks.flatMap((c) => c.px), erasable: true, count: specks.length });
+  }
+  // 너무 가는 획: 이 글자 획 굵기의 절반쯤보다 가늘면서 긴 부분.
+  // 굵은 획 안쪽(가장자리에서 r보다 먼 곳)에서 r만큼 다시 넓힌 영역에 들지 않는 잉크 = 가는 부분
+  {
+    const ink = new Uint8Array(s * s), bg = new Uint8Array(s * s);
+    let inkN = 0;
+    for (let i = 0; i < s * s; i++) { if (lab[i] >= 0 && !bad.has(lab[i])) { ink[i] = 1; inkN++; } else bg[i] = 1; }
+    const r = Math.max(1, sw * 0.25), fromBg = distanceTo(bg, s), core = new Uint8Array(s * s);
+    for (let i = 0; i < s * s; i++) if (ink[i] && fromBg[i] > r) core[i] = 1;
+    const fromCore = distanceTo(core, s), thinA = new Float32Array(s * s);
+    let thinN = 0;
+    for (let i = 0; i < s * s; i++) if (ink[i] && fromCore[i] > r + 0.75) { thinA[i] = 1; thinN++; }
+    // 글자 전체가 가늘게 쓰였으면 이상한 것이 아니다
+    if (thinN && thinN < inkN * 0.5) {
+      const minLen = Math.max(10, sw * 4), groups = [];
+      for (const t of reviewComponents(thinA, s, 0.5).comps) {
+        const w = t.x1 - t.x0 + 1, h = t.y1 - t.y0 + 1;
+        if (Math.max(w, h) < minLen || t.n > Math.max(w, h) * r * 2.2) continue; // 짧은 획 끝, 넓게 번진 곳은 빼고
+        const whole = [...new Set(t.px.map((p) => lab[p]))].every((id) => comps[id].px.every((p) => thinA[p])); // 따로 떨어진 가는 획
+        if (!whole && reviewNeck(t, thinA, ink, s, sw)) continue;
+        groups.push(t);
+      }
+      // 진짜 획일 수 있어 자동으로 지우지 않는다: 고치기에서 펜으로 덧칠하거나 지운다
+      if (groups.length) issues.push({ type: "thin", boxes: groups.map(box), px: [], erasable: false, count: groups.length });
+    }
   }
   // 흐린 얼룩: 옅은 잉크(0.1 넘음)로 이어진 덩어리 중 진한 곳이 전혀 없는 것
   {

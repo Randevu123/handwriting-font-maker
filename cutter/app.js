@@ -802,7 +802,7 @@ async function clearAI(btn) {
 // mode "ai": 5단계 AI 글자 다듬기, "hand": 3단계 '이상한 글자 찾기'
 // 확인한 글자는 글자 기록에 reviewed(그림의 지문)를 남긴다. 그림이 바뀌면 다시 검사한다.
 const rv = { mode: null, list: [], i: 0, found: null, scanning: false };
-const RV_WEIGHT = { line: 3, break: 2.5, smudge: 2, speck: 1.5, crowd: 1 };
+const RV_WEIGHT = { line: 3, break: 2.5, smudge: 2, thin: 1.8, speck: 1.5, crowd: 1 };
 const isReviewed = (g) => g.reviewed === hash(g.png);
 function aiReviewDone() { try { return localStorage.getItem("aiReviewDone") === "1"; } catch { return false; } }
 function setAiReviewDone(v) { try { v ? localStorage.setItem("aiReviewDone", "1") : localStorage.removeItem("aiReviewDone"); } catch {} }
@@ -922,7 +922,7 @@ function rvShow() {
   }
   const { g, iss } = rv.list[rv.i];
   $("rv-title").textContent = `"${g.char}" ${iss.map((it) => it.label).join(" · ")}`;
-  $("rv-reasons").replaceChildren(...iss.map((it) => { const li = document.createElement("li"); li.textContent = it.label; return li; }));
+  $("rv-reasons").replaceChildren(...iss.map((it) => { const li = document.createElement("li"); li.textContent = it.label + (REVIEW_TIP[it.type] ? ` — ${REVIEW_TIP[it.type]}` : ""); return li; }));
   $("rv-erase").hidden = !iss.some((it) => it.erasable);
   $("rv-prev").disabled = rv.i === 0;
   for (const id of ["rv-mini-l", "rv-mini-m", "rv-mini-s"]) $(id).src = g.png;
@@ -1202,7 +1202,16 @@ function edNudge(dx, dy) {
   edShift(c.getContext("2d").getImageData(0, 0, c.width, c.height), dx, dy);
   edCommit(); edView();
 }
-function showEdSize() { $("ed-size-val").textContent = ed.tool === "pen" ? `${$("ed-size").value * 2}` : `${$("ed-size").value}칸`; }
+function showEdSize() {
+  $("ed-size-val").textContent = ed.tool === "pen" ? `${$("ed-size").value * 2}` : `${$("ed-size").value}칸`;
+  // 경도는 펜과 지우개에만 있다 (연필은 늘 칸을 통째로 채운다)
+  const v = +$("ed-hard").value;
+  $("ed-hard-field").hidden = ed.tool !== "pen" && ed.tool !== "eraser";
+  $("ed-hard-val").textContent = `${v}%${v === 100 ? " (또렷하게)" : v <= 30 ? " (아주 부드럽게)" : ""}`;
+}
+const edHard = () => +$("ed-hard").value / 100;
+// 붓 반지름: 펜은 굵기의 절반(굵기 값 × 2가 지름), 부드러운 지우개는 굵기 칸 수가 지름
+const edRadius = () => ed.tool === "pen" ? +$("ed-size").value : Math.max(1, +$("ed-size").value / 2);
 function edButtons() { $("ed-undo").disabled = ed.hist.length < 2; $("ed-redo").disabled = !ed.redo.length; $("ed-zoom-val").textContent = `${ed.zoom}배`; edNote(); }
 // 화면 캔버스 다시 그리기: 흰 바탕, (겹쳐 보기), 글자, 칸 격자, 가운데 십자, 붓 자리
 function edView() {
@@ -1228,8 +1237,13 @@ function edView() {
   if (ed.hover && ed.tool !== "hand" && ed.tool !== "move") {
     const n = +$("ed-size").value * (ed.tool === "pen" ? 2 : 1);
     ctx.strokeStyle = ed.tool === "eraser" ? "#d23f2c" : "#2f4a7a"; ctx.lineWidth = Math.max(1, k / 4);
-    if (ed.tool === "pen") { ctx.beginPath(); ctx.arc(ed.hover[0] * k, ed.hover[1] * k, n / 2 * k, 0, Math.PI * 2); ctx.stroke(); }
-    else { const [x, y] = brushAt(ed.hover, n); ctx.strokeRect(x * k, y * k, n * k, n * k); }
+    const soft = ed.tool === "pen" || (ed.tool === "eraser" && edHard() < 1);
+    if (soft) {
+      const R = edRadius(), h = edHard();
+      ctx.beginPath(); ctx.arc(ed.hover[0] * k, ed.hover[1] * k, R * k, 0, Math.PI * 2); ctx.stroke();
+      // 경도를 낮추면 안쪽 원(진하게 칠해지는 곳)을 점선으로 보여 준다
+      if (h < 1) { ctx.setLineDash([k, k]); ctx.beginPath(); ctx.arc(ed.hover[0] * k, ed.hover[1] * k, Math.max(0.5, R * h) * k, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+    } else { const [x, y] = brushAt(ed.hover, n); ctx.strokeRect(x * k, y * k, n * k, n * k); }
   }
 }
 // 실제 크기 미리보기 (획을 마칠 때마다)
@@ -1237,9 +1251,38 @@ function edMini() { const u = ed.data.toDataURL("image/png"); for (const id of [
 function edPoint(e) { const cv = $("ed-canvas"), r = cv.getBoundingClientRect(), S = ed.data.width; return [(e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height]; }
 // 굵기 n칸 붓의 왼쪽 위 칸
 function brushAt(p, n) { return [Math.floor(p[0]) - Math.floor((n - 1) / 2), Math.floor(p[1]) - Math.floor((n - 1) / 2)]; }
+// 부드러운 붓 (경도 100% 아래의 펜, 지우개): 한 번 그을 때마다 칸마다 붓이 닿은 정도(0~1)를 모아 두고
+// 긋기 전 그림에 합친다. 같은 곳을 여러 번 지나가도 한 번 그은 것보다 진해지지 않는다.
+function edSoftStroke(a, p) {
+  const c = ed.data, W = c.width, H = c.height, ctx = c.getContext("2d");
+  if (!ed.soft) ed.soft = { base: ctx.getImageData(0, 0, W, H), cov: new Float32Array(W * H) };
+  const { base, cov } = ed.soft, R = edRadius(), fall = (1 - edHard()) * R + 1;
+  const x0 = Math.max(0, Math.floor(Math.min(a[0], p[0]) - R - 1)), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], p[0]) + R + 1));
+  const y0 = Math.max(0, Math.floor(Math.min(a[1], p[1]) - R - 1)), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], p[1]) + R + 1));
+  if (x1 < x0 || y1 < y0) return;
+  const vx = p[0] - a[0], vy = p[1] - a[1], vv = vx * vx + vy * vy;
+  const out = ctx.getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1), od = out.data, bd = base.data, pen = ed.tool === "pen";
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    // 칸 가운데에서 선분까지 거리
+    const cx = x + 0.5, cy = y + 0.5, t = vv ? Math.max(0, Math.min(1, ((cx - a[0]) * vx + (cy - a[1]) * vy) / vv)) : 0;
+    const d = Math.hypot(cx - a[0] - t * vx, cy - a[1] - t * vy);
+    let v = Math.max(0, Math.min(1, (R + 0.5 - d) / fall));
+    v = v * v * (3 - 2 * v); // 가장자리를 매끈하게
+    const i = y * W + x;
+    if (v > cov[i]) cov[i] = v;
+    const ba = bd[i * 4 + 3] / 255, al = pen ? ba + cov[i] * (1 - ba) : ba * (1 - cov[i]);
+    const o = ((y - y0) * (x1 - x0 + 1) + (x - x0)) * 4;
+    if (pen && cov[i] > 0) { od[o] = INK[0]; od[o + 1] = INK[1]; od[o + 2] = INK[2]; }
+    else { od[o] = bd[i * 4]; od[o + 1] = bd[i * 4 + 1]; od[o + 2] = bd[i * 4 + 2]; }
+    od[o + 3] = Math.round(al * 255);
+  }
+  ctx.putImageData(out, x0, y0);
+}
 function edStroke(p) {
   const ctx = ed.data.getContext("2d");
-  if (ed.tool === "pen") {
+  if ((ed.tool === "pen" || ed.tool === "eraser") && edHard() < 1) {
+    edSoftStroke(ed.last || p, p);
+  } else if (ed.tool === "pen") {
     ctx.globalCompositeOperation = "source-over";
     ctx.strokeStyle = `rgb(${INK})`; ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.lineWidth = +$("ed-size").value * 2;
@@ -1275,7 +1318,7 @@ function edEnd() {
   if (ed.pan) { ed.pan = null; return; }
   if (ed.moving) { const moved = ed.moving.dx || ed.moving.dy; ed.moving = null; if (moved) edCommit(); return; }
   if (!ed.drawing) return;
-  ed.drawing = false; ed.last = null;
+  ed.drawing = false; ed.last = null; ed.soft = null;
   edCommit();
 }
 function edUndo() {
@@ -1541,6 +1584,7 @@ for (const t of ED_TOOLS) $("ed-" + t).addEventListener("click", () => { setTool
 $("ed-center").addEventListener("click", edCenter);
 for (const [id, dx, dy] of [["left", -1, 0], ["right", 1, 0], ["up", 0, -1], ["down", 0, 1]]) $("ed-" + id).addEventListener("click", () => edNudge(dx, dy));
 $("ed-size").addEventListener("input", () => { showEdSize(); edView(); });
+$("ed-hard").addEventListener("input", () => { showEdSize(); edView(); });
 $("ed-onion").addEventListener("change", edView);
 $("ed-zoom-in").addEventListener("click", () => edZoom(1));
 $("ed-zoom-out").addEventListener("click", () => edZoom(-1));
@@ -1596,7 +1640,7 @@ $("ed-canvas").addEventListener("pointerdown", (e) => {
     ed.moving = { start: edPoint(e), base: c.getContext("2d").getImageData(0, 0, c.width, c.height), dx: 0, dy: 0 };
     return;
   }
-  ed.drawing = true; ed.last = null; edStroke(edPoint(e));
+  ed.drawing = true; ed.last = null; ed.soft = null; edStroke(edPoint(e));
 });
 $("ed-canvas").addEventListener("pointermove", (e) => {
   if (ed.pan) { const w = $("ed-wrap"); w.scrollLeft = ed.pan[2] - (e.clientX - ed.pan[0]); w.scrollTop = ed.pan[3] - (e.clientY - ed.pan[1]); return; }

@@ -94,6 +94,36 @@ const gaps = await page.evaluate(() => { const d = ed.data.getContext("2d").getI
 check(gaps === 0, `연필로 빠르게 그어도 선이 끊기지 않음 (빈 세로줄 ${gaps})`);
 check(await page.evaluate(() => { const d = ed.data.getContext("2d").getImageData(0, 0, 160, 160).data; for (let i = 3; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) return false; return true; }), "연필과 지우개는 흐린 가장자리를 만들지 않음 (칸은 칠하거나 비우거나)");
 
+// 경도: 펜과 지우개에만 있고, 낮추면 가장자리가 부드럽게 흐려진다
+check(await page.$eval("#ed-hard-field", (e) => e.hidden), "연필에는 경도 슬라이더가 없음");
+await page.click("#ed-pen");
+check(!(await page.$eval("#ed-hard-field", (e) => e.hidden)) && /100%/.test(await page.textContent("#ed-hard-val")), "펜을 고르면 경도 슬라이더가 보임 (처음 100%)");
+await page.evaluate(() => { const x = ed.data.getContext("2d"); x.clearRect(26, 0, 54, 40); x.fillStyle = "rgb(22,24,26)"; x.fillRect(100, 20, 30, 30); });
+const setRange = (id, v) => page.$eval(id, (e, v) => { e.value = String(v); e.dispatchEvent(new Event("input")); }, v);
+await setRange("#ed-size", 4);
+const line = async (y, back) => { const [a1, a2] = await at(30, y), [b1, b2] = await at(70, y); await page.mouse.move(a1, a2); await page.mouse.down(); await page.mouse.move(b1, b2, { steps: 4 }); if (back) await page.mouse.move(a1, a2, { steps: 4 }); await page.mouse.up(); };
+const column = (x, y0, y1) => page.evaluate(([x, y0, y1]) => [...ed.data.getContext("2d").getImageData(x, y0, 1, y1 - y0).data].filter((_, i) => i % 4 === 3), [x, y0, y1]);
+const mid = (col) => col.filter((v) => v > 0 && v < 255).length;
+await line(8);
+const hardCol = await column(50, 0, 17);
+await setRange("#ed-hard", 0);
+check(/0%/.test(await page.textContent("#ed-hard-val")), "경도를 0%로 낮춤");
+await line(26);
+const softCol = await column(50, 18, 36);
+check(Math.max(...softCol) >= 240 && mid(softCol) > mid(hardCol) + 2, `경도 0%: 가운데는 진하고 가장자리는 흐림 (흐린 칸 ${mid(softCol)}개, 100%일 때 ${mid(hardCol)}개)`);
+const softBack = await (async () => { await page.evaluate(() => ed.data.getContext("2d").clearRect(26, 18, 54, 18)); await line(26, true); return column(50, 18, 36); })();
+check(softBack.every((v, i) => Math.abs(v - softCol[i]) <= 1), "부드러운 펜으로 같은 곳을 오가도 한 번 그은 것보다 진해지지 않음");
+await page.click("#ed-eraser");
+check(!(await page.$eval("#ed-hard-field", (e) => e.hidden)), "지우개에도 경도 슬라이더가 보임");
+await setRange("#ed-size", 8); await setRange("#ed-hard", 30);
+await tap(115, 35);
+const er = await column(115, 26, 45);
+check(er[9] === 0 && er.some((v) => v > 0 && v < 255), "부드러운 지우개: 가운데는 지워지고 가장자리는 옅어짐");
+await page.keyboard.press("Control+z");
+check(await px(115, 35) === 255, "부드러운 지우개도 Ctrl+Z로 되돌림");
+await setRange("#ed-hard", 100);
+await page.click("#ed-pencil");
+
 // 실제 크기 미리보기가 따라 바뀜
 check(await page.evaluate(() => $("ed-mini-l").src === ed.data.toDataURL("image/png")), "실제 크기 미리보기가 지금 그림과 같음");
 
