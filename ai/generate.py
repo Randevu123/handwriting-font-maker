@@ -111,6 +111,9 @@ def main():
             picked[g["char"]] = g
     refs = {c: crop(png_to_ink(g["png"])) for c, g in picked.items() if FIRST <= ord(c) <= LAST}
     refs = {c: v for c, v in refs.items() if v is not None}
+    # 조각 기억에는 같은 글자를 여러 번 쓴 후보도 모두 넣는다 (양식을 2부 쓰면 표본이 2배)
+    cands = [(c, v) for c, v in ((g["char"], crop(png_to_ink(g["png"]))) for g in backup["glyphs"]
+                                 if not g.get("ai") and FIRST <= ord(g["char"]) <= LAST) if v is not None]
     if not refs:
         sys.exit("백업 파일에 한글 글자가 없습니다.")
 
@@ -126,7 +129,7 @@ def main():
     print(f"직접 쓴 한글 {len(refs)}자, 만들 글자 {len(targets)}자" + (f", 없는 조각 {missing}" if missing else ""))
 
     # 글자 크기 기준: 가장 큰 글자들 쪽(90% 지점)에 맞춘다 (학습 때 글꼴의 가장 큰 글자에 맞춘 것과 비슷하게)
-    sides = sorted(max(v.shape) for v in refs.values())
+    sides = sorted(max(v.shape) for _, v in cands)
     canvas = sides[int(len(sides) * 0.9)]
 
     cfg = Config(str(Path(args.dmfont) / "cfgs" / "kor.yaml"))
@@ -137,12 +140,13 @@ def main():
 
     t0 = time.time()
     chars = list(refs)
+    print(f"조각 기억에 쓰는 글씨: {len(cands)}개 (글자 {len(chars)}자, 여러 번 쓴 후보 포함)")
     with torch.no_grad():
         gen.reset_dynamic_memory()
-        for i in range(0, len(chars), args.batch):
-            part = chars[i:i + args.batch]
-            imgs = torch.tensor(np.stack([to_model_image(refs[c], canvas) for c in part]))[:, None]
-            comps = torch.tensor([kor.decompose(c) for c in part])
+        for i in range(0, len(cands), args.batch):
+            part = cands[i:i + args.batch]
+            imgs = torch.tensor(np.stack([to_model_image(v, canvas) for _, v in part]))[:, None]
+            comps = torch.tensor([kor.decompose(c) for c, _ in part])
             gen.encode_write(torch.zeros(len(part), dtype=torch.long), comps, imgs, reset_dynamic_memory=False)
         outs = {}
         for i in range(0, len(targets), args.batch):
@@ -155,7 +159,7 @@ def main():
             if done % 1024 < args.batch or done == len(targets):
                 print(f"  {done}/{len(targets)} ({time.time() - t0:.0f}초)")
 
-    t, want = pick_threshold([to_model_image(refs[c], canvas) for c in chars], outs)
+    t, want = pick_threshold([to_model_image(v, canvas) for _, v in cands], outs)
     print(f"획 굵기 맞춤: 밝기 기준 {t:.2f} (직접 쓴 글자는 글자 상자의 {want:.1%}가 잉크)")
     now = int(time.time() * 1000)
     glyphs = [{"char": c, "png": model_image_to_png(o, t), "page": 0, "addedAt": now, "picked": True, "ai": True} for c, o in outs.items()]

@@ -75,9 +75,22 @@ def main():
     refs = [c for c, v in ink.items() if v is not None]
     if len(refs) < 50:
         sys.exit("직접 쓴 한글이 너무 적습니다 (50자 이상 필요).")
-    sides = sorted(max(ink[c].shape) for c in refs)
+    # 같은 글자를 여러 번 쓴 후보도 모두 본보기로 쓴다 (글꼴에는 고른 후보, 학습에는 모두). 고른 후보가 맨 앞
+    items = []
+    for c in refs:
+        items.append((c, ink[c]))
+        for g in backup["glyphs"]:
+            if not g.get("ai") and g["char"] == c and g is not picked[c]:
+                v = crop(png_to_ink(g["png"]))
+                if v is not None:
+                    items.append((c, v))
+    sides = sorted(max(v.shape) for _, v in items)
     canvas = sides[int(len(sides) * 0.9)]
-    img = {c: torch.tensor(to_model_image(ink[c], canvas))[None] for c in refs}
+    item_img = [torch.tensor(to_model_image(v, canvas))[None] for _, v in items]
+    item_char = [c for c, _ in items]
+    img = {}
+    for c, im in zip(item_char, item_img):
+        img.setdefault(c, im)  # 글자마다 고른 후보 (확인용 정답)
     comp = {c: kor.decompose(c) for c in refs}
 
     def addr(parts):
@@ -88,32 +101,36 @@ def main():
     gen.load_state_dict(torch.load(args.ckpt, map_location="cpu", weights_only=False)["generator_ema"])
     gen.to(dev).eval()  # BN은 학습 때 통계를 그대로 쓴다 (본보기가 적어서)
 
-    # 본보기의 조각 특징 (encoder는 고정이라 한 번만 계산)
-    feat, skip = {}, {}
+    # 본보기(후보 모두)의 조각 특징 (encoder는 고정이라 한 번만 계산)
+    feat, skip = [None] * len(items), [None] * len(items)
     with torch.no_grad():
-        for i in range(0, len(refs), 32):
-            part = refs[i:i + 32]
-            fs = gen.component_encoder(torch.stack([img[c] for c in part]).to(dev))
+        for i in range(0, len(items), 32):
+            fs = gen.component_encoder(torch.stack(item_img[i:i + 32]).to(dev))
             sk = gen.component_encoder.filter_skips(fs)[0]
-            for j, c in enumerate(part):
-                feat[c], skip[c] = fs[-1][j], sk[j]
+            for j in range(fs[-1].shape[0]):
+                feat[i + j], skip[i + j] = fs[-1][j], sk[j]
     sum_f, sum_k, cnt = {}, {}, {}
-    for c in refs:
+    cf, ck, cn = {}, {}, {}  # 글자마다 그 글자 후보들의 합 (한 글자를 통째로 뺄 때 쓴다)
+    for i, c in enumerate(item_char):
+        cn[c] = cn.get(c, 0) + 1
         for t, a in enumerate(addr(comp[c])):
-            sum_f[a] = sum_f.get(a, 0) + feat[c][t]
-            sum_k[a] = sum_k.get(a, 0) + skip[c][t]
+            sum_f[a] = sum_f.get(a, 0) + feat[i][t]
+            sum_k[a] = sum_k.get(a, 0) + skip[i][t]
             cnt[a] = cnt.get(a, 0) + 1
+            cf[(c, t)] = cf.get((c, t), 0) + feat[i][t]
+            ck[(c, t)] = ck.get((c, t), 0) + skip[i][t]
 
     def memory(parts, leave_out=None):
-        """조각 기억: 그 조각이 들어간 본보기의 평균. leave_out 글자는 빼고 계산한다"""
+        """조각 기억: 그 조각이 들어간 본보기(후보 모두)의 평균. leave_out 글자는 후보까지 통째로 빼고 계산한다
+        (그 글자를 전혀 모르는 상태에서 그려 보게 하려고)"""
         fs, ks = [], []
         for t, a in enumerate(addr(parts)):
-            n = cnt.get(a, 0) - (1 if leave_out else 0)
+            n = cnt.get(a, 0) - (cn[leave_out] if leave_out else 0)
             if n <= 0:
                 return None
             f, k = sum_f[a], sum_k[a]
             if leave_out:
-                f, k = f - feat[leave_out][t], k - skip[leave_out][t]
+                f, k = f - cf[(leave_out, t)], k - ck[(leave_out, t)]
             fs.append(f / n)
             ks.append(k / n)
         return torch.stack(fs), torch.stack(ks)
@@ -133,8 +150,10 @@ def main():
     random.shuffle(usable)
     held = usable[:max(10, len(usable) // 10)]
     train = [c for c in usable if c not in held]
+    # 학습 문제: 학습용 글자의 후보 하나하나 (2부를 쓰면 문제가 2배)
+    train_items = [i for i, c in enumerate(item_char) if c in set(train)]
 
-    ref_model = [img[c][0].numpy() for c in refs]
+    ref_model = [im[0].numpy() for im in item_img]
 
     def score():
         """확인용 글자와의 모양 차이 (0~1, 작을수록 비슷함).
@@ -158,12 +177,13 @@ def main():
     opt = torch.optim.Adam(params, lr=args.lr, betas=(0.5, 0.999))
     first, before, t_before = score()
     best, best_state, best_step = first, {k: v.detach().clone() for k, v in gen.state_dict().items()}, 0
-    print(f"본보기 {len(refs)}자 (학습 {len(train)}자, 확인용 {len(held)}자). 학습 전 모양 차이 {first:.3f}", flush=True)
+    print(f"본보기 {len(refs)}자, 여러 번 쓴 후보까지 글씨 {len(items)}개 (학습 {len(train)}자·{len(train_items)}개, 확인용 {len(held)}자). 학습 전 모양 차이 {first:.3f}", flush=True)
     t0 = time.time()
     for step in range(1, args.steps + 1):
-        batch = random.sample(train, min(args.batch, len(train)))
-        ok, out = decode([comp[c] for c in batch], batch)
-        loss = torch.stack([(out[j] - img[batch[i]].to(dev)).abs().mean() for j, i in enumerate(ok)]).mean()
+        batch = random.sample(train_items, min(args.batch, len(train_items)))
+        chars = [item_char[i] for i in batch]
+        ok, out = decode([comp[c] for c in chars], chars)
+        loss = torch.stack([(out[j] - item_img[batch[i]].to(dev)).abs().mean() for j, i in enumerate(ok)]).mean()
         opt.zero_grad()
         loss.backward()
         opt.step()

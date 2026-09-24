@@ -1092,11 +1092,28 @@ $("ai-colab-save").addEventListener("click", async () => {
 $("ai-colab-backup").addEventListener("click", () => showTab("backup"));
 const aiRun = { stopper: null };
 // 본보기: 직접 쓴 한글(고른 후보). 만들지 않을 글자: 직접 쓴 글자, 손으로 고친 AI 글자
+// 글꼴에는 고른 후보를 쓰지만, AI는 같은 글자를 여러 번 쓴 후보를 모두 보고 조각 모양을 익힌다 (양식을 2부 쓰면 표본이 2배)
 function aiInputs() {
-  const refs = CHARS.filter((c) => isHangulSyllable(c) && col.byChar.has(c)).map((c) => ({ char: c, png: pickedGlyph(c).png }));
+  const chars = CHARS.filter((c) => isHangulSyllable(c) && col.byChar.has(c));
+  const refs = chars.map((c) => ({ char: c, png: pickedGlyph(c).png }));
+  const cands = chars.reduce((n, c) => n + col.byChar.get(c).length, 0);
   const skip = new Set(col.byChar.keys());
   for (const [c, g] of col.ai) if (g.orig) skip.add(c);
-  return { refs, skip };
+  return { refs, skip, cands };
+}
+// AI 본보기: 고른 후보는 늘, 나머지 후보는 검수에서 이상이 없을 때만(점·칸 선 조각이 있으면 뺀다. 확인한 것은 넣는다)
+async function aiTrainRefs() {
+  const out = [];
+  for (const c of CHARS) {
+    if (!isHangulSyllable(c) || !col.byChar.has(c)) continue;
+    const pick = pickedGlyph(c);
+    out.push({ char: c, png: pick.png });
+    for (const g of col.byChar.get(c)) {
+      if (g === pick) continue;
+      if (isReviewed(g) || !inspectGlyph(await glyphAlpha(g.png), c, "hand").length) out.push({ char: c, png: g.png });
+    }
+  }
+  return out;
 }
 const aiWorkers = () => Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
 function aiMsg(text, kind) { const m = $("ai-msg"); m.textContent = text; m.dataset.kind = kind || ""; }
@@ -1110,10 +1127,10 @@ async function renderAIPanel() {
   $("ai-model-box").hidden = !!(DESKTOP && rec);
   if (!rec) $("ai-model-box").open = true;
   $("ai-model-clear").hidden = !rec;
-  const { refs, skip } = aiInputs(), plan = aiPlan(refs.map((r) => r.char), skip);
+  const { refs, skip, cands } = aiInputs(), plan = aiPlan(refs.map((r) => r.char), skip);
   const fixed = [...col.ai.values()].filter((g) => g.orig).length;
   $("ai-plan").textContent = !refs.length ? "직접 쓴 한글이 아직 없습니다. 양식을 먼저 채워 주세요."
-    : `본보기 ${refs.length}자로 ${plan.targets.length.toLocaleString("ko-KR")}자를 만들 수 있습니다.` +
+    : `본보기 ${refs.length}자${cands > refs.length ? `(여러 번 쓴 후보까지 ${cands}개를 모두 봅니다)` : ""}로 ${plan.targets.length.toLocaleString("ko-KR")}자를 만들 수 있습니다.` +
       (plan.lack.length ? ` 아직 없는 조각(${plan.lack.join(" ")})이 들어간 글자는 만들 수 없습니다.` : "") +
       (col.ai.size ? ` 지금 있는 AI 글자는 새로 만든 것으로 바뀝니다${fixed ? ` (손으로 고친 ${fixed}자는 그대로)` : ""}.` : "") +
       " 보통 컴퓨터에서 20~40분쯤 걸리고, 그동안 이 창을 열어 두면 됩니다.";
@@ -1248,7 +1265,10 @@ const aiStudio = {
 async function startAI() {
   try { localStorage.removeItem("aiReviewDone"); } catch {}
   rv.found = null;
-  const { refs, skip } = aiInputs();
+  const { skip } = aiInputs();
+  $("ai-run").disabled = true;
+  aiMsg("본보기 글자를 고르는 중입니다… (여러 번 쓴 후보도 함께)");
+  const refs = await aiTrainRefs();
   const old = new Map(col.ai);
   const stopper = (aiRun.stopper = {});
   $("ai-run").disabled = true; $("ai-stop").hidden = false; $("ai-track").hidden = false; $("ai-model-file").disabled = true;
@@ -1617,7 +1637,7 @@ function stepStates() {
   const { got, left, choice } = counts(), n = nextStep();
   const st = [
     { tab: "form", t: "양식 인쇄", done: col.byChar.size > 0, small: col.byChar.size ? "인쇄해서 썼어요" : "A4 4장",
-      desc: "A4 4장(영문 1장은 선택)을 인쇄해 검은 펜으로 칸마다 한 글자씩 씁니다. 2~3부 써 두면 가장 마음에 드는 글씨를 고를 수 있어요." },
+      desc: "A4 4장(영문 1장은 선택)을 인쇄해 검은 펜으로 칸마다 한 글자씩 씁니다. 2부를 쓰면 글꼴에는 마음에 드는 글씨를 고르고, AI는 두 부를 모두 보고 배웁니다." },
     { tab: "add", t: "사진 넣기", done: left === 0, small: left === 0 ? "필수 글자를 다 모았어요" : `${got} / ${REQUIRED.length}자`,
       desc: "종이 네 모서리의 검은 네모가 모두 나오게 찍어 넣으면, 장 번호를 읽고 칸마다 글씨를 잘라 모읍니다." },
     { tab: "status", t: "글자 다듬기", done: left === 0 && choice === 0, small: choice ? `고를 글자 ${choice}자` : left === 0 ? "고를 글자 없음" : "고르고 고치기",
