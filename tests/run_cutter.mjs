@@ -63,6 +63,23 @@ for (const pg of RW_PAGES) {
   const note = await page.$eval("#save-note", (e) => e.textContent);
   report(got === want && /두 번 이상/.test(note), `양식 3장 + 다시 쓰기 종이 한꺼번에: 장 [${got}] (기대 [${want}]) ${ms}ms`);
 }
+// 종이가 휘어 칸 선·가운데 점선이 선 자리를 벗어나 남아도 글자로 자르지 않고, 곧은 펜 획(-, _, ㄱ)은 남긴다
+{
+  const r = await page.evaluate(() => {
+    const W = WIN, mm = GPX, m0 = MARGIN * mm, m1 = (MARGIN + L.cell) * mm;
+    const make = (draw) => { const v = new Uint8Array(W * W).fill(200); draw((x0, y0, x1, y1, g) => { for (let y = Math.round(y0); y < Math.round(y1); y++) for (let x = Math.round(x0); x < Math.round(x1); x++) if (x >= 0 && y >= 0 && x < W && y < W) v[y * W + x] = g; }); return v; };
+    // 인쇄된 선: 회색(80), 0.3mm, 칸 선에서 1.5mm 어긋남 + ㄷ 모양 모서리 + 가운데 점선
+    const grid = (f) => { const o = 1.5 * mm, t = 0.3 * mm; f(m0 + o, m0, m0 + o + t, m1, 80); f(m0, m0 + o, m1, m0 + o + t, 80); f(m1 - o, m0, m1 - o + t, m1, 80);
+      for (let y = m0 + 2 * mm; y < m1 - 2 * mm; y += 2 * mm) f((m0 + m1) / 2 + mm, y, (m0 + m1) / 2 + mm + t, y + mm, 110); };
+    const thr = +$("thr").value / 100;
+    const onlyGrid = cutRaw(make(grid), thr).empty;
+    const dash = cutRaw(make((f) => { grid(f); f(m0 + 4 * mm, (m0 + m1) / 2 + 1 * mm, m1 - 4 * mm, (m0 + m1) / 2 + 1.9 * mm, 30); }), thr);
+    const giyeok = cutRaw(make((f) => { grid(f); f(m0 + 3 * mm, m0 + 5 * mm, m1 - 5 * mm, m0 + 5.9 * mm, 25); f(m1 - 5.9 * mm, m0 + 5 * mm, m1 - 5 * mm, m1 - 3 * mm, 25); }), thr);
+    return { onlyGrid, dash: !dash.empty, giyeok: !giyeok.empty };
+  });
+  report(r.onlyGrid, "휜 종이: 어긋난 칸 선·모서리·가운데 점선만 있는 칸은 빈칸");
+  report(r.dash && r.giyeok, `휜 종이: 곧은 펜 획 '-'와 'ㄱ'은 남김 (${r.dash}, ${r.giyeok})`);
+}
 // 빈 칸에 쓴 글자: 무슨 글자인지 적어야 넣는다
 {
   await upload(["p4-tilted"]);

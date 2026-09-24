@@ -21,6 +21,11 @@ const MARGIN = 4.5;
 const WIN = Math.round((L.cell + 2 * MARGIN) * GPX);
 // 인쇄된 칸 선(0.3mm)과 사진의 어긋남을 감안해 선 둘레로 이만큼(mm)은 선으로 본다
 const LINE_BAND = 0.55;
+// 종이가 휘어 칸 선·가운데 점선이 선 자리(LINE_BAND)를 벗어나 남는 경우: 이 거리(mm) 안에 있는
+// 가늘고(PRINT_THIN mm 이하) 곧게 가로·세로로 뻗은 덩어리는 인쇄된 선으로 보고 지운다
+// 인쇄된 선은 펜 잉크보다 옅다: 가장 진한 곳이 종이 밝기의 PRINT_DARK배보다 밝아야 인쇄된 선으로 본다
+// (실제 사진: 인쇄된 선 55~108, 펜 획 17~43, 종이 약 200. 펜 획 두께 7~14픽셀, 인쇄된 선 2~4픽셀)
+const PRINT_NEAR = 2.5, PRINT_THIN = 0.45, PRINT_DARK = 0.22;
 
 
 // ---------- 사진 읽기 ----------
@@ -251,6 +256,41 @@ function sampleCell(src, map, i) {
 
 // 떠 온 칸에서 종이 바탕, 칸 선, 회색 안내 글자, 옆 칸 글씨를 지우고
 // 이 칸의 글씨만 남겨 GLYPH×GLYPH 그림 한가운데에 둔다 (크기는 그대로)
+// 인쇄된 선 조각인가: 칸 선(m0, m1)이나 가운데 점선 근처의 가늘고 곧은 가로·세로 띠 몇 개로 덩어리 거의 전부가 설명되면
+// 인쇄된 선으로 본다. 두 선이 만나는 모서리(ㄱ·ㄴ·ㄷ 모양)도 여기서 걸린다.
+// 손으로 쓴 획은 이만큼 가늘면서 자로 댄 듯 곧게 칸 선 위에 있기 어렵다 (실제 사진: 휜 종이에서 칸 선이 글자로 잘리던 문제)
+function printedLine(list, cnt, W, x0, y0, x1, y1, m0, m1) {
+  if (Math.max(x1 - x0, y1 - y0) + 1 < 0.8 * GPX) return false;
+  const t = Math.max(3, Math.round(0.7 * GPX)), near = PRINT_NEAR * GPX;
+  const guides = [m0, m1, (m0 + m1) / 2];
+  const used = new Uint8Array(cnt);
+  let covered = 0;
+  for (let round = 0; round < 4; round++) {
+    // 가로 띠(y 범위)와 세로 띠(x 범위) 중 아직 안 덮인 칸을 가장 많이 덮는 것
+    let best = 0, bestAxis = 0, bestLo = 0;
+    for (const axis of [0, 1]) {
+      const hist = new Map();
+      for (let k = 0; k < cnt; k++) if (!used[k]) { const p = list[k], v = axis ? p % W : (p - (p % W)) / W; hist.set(v, (hist.get(v) || 0) + 1); }
+      for (const g of guides) for (let lo = Math.floor(g - near - t / 2); lo <= Math.ceil(g + near - t / 2); lo++) {
+        let n = 0;
+        for (let v = lo; v < lo + t; v++) n += hist.get(v) || 0;
+        if (n > best) { best = n; bestAxis = axis; bestLo = lo; }
+      }
+    }
+    if (best < 0.8 * GPX) break; // 띠 하나가 1mm도 안 되면 그만
+    let lo = W, hi = -1, got = 0;
+    for (let k = 0; k < cnt; k++) {
+      if (used[k]) continue;
+      const p = list[k], x = p % W, y = (p - x) / W, v = bestAxis ? x : y, along = bestAxis ? y : x;
+      if (v >= bestLo && v < bestLo + t) { used[k] = 1; got++; if (along < lo) lo = along; if (along > hi) hi = along; }
+    }
+    // 띠마다 두께(덮은 칸 ÷ 띠 길이)가 얇아야 한다. 굵은 펜 획은 띠 하나에 다 안 들어가도 한 띠만으로 이미 두껍다
+    if (got / (hi - lo + 1) > PRINT_THIN * GPX) return false;
+    covered += got;
+    if (covered >= 0.93 * cnt) return true;
+  }
+  return false;
+}
 function cutRaw(v, thr) {
   const W = WIN, n = W * W, hist = new Uint32Array(256);
   for (let i = 0; i < n; i++) hist[v[i]]++;
@@ -290,7 +330,10 @@ function cutRaw(v, thr) {
     // 칸 왼쪽 위 안내 글자 구역 안에만 있는 덩어리
     const label = x0 >= m0 - band && y0 >= m0 - band && x1 < labelW && y1 < labelH;
     const id = comps.length;
-    comps.push({ cnt, inside, edge, ok: cnt >= 6 && !label, up: id });
+    let darkest = 255;
+    for (let t = 0; t < cnt; t++) if (v[list[t]] < darkest) darkest = v[list[t]];
+    const pl = cnt >= 6 && !label && darkest >= paper * PRINT_DARK && printedLine(list, cnt, W, x0, y0, x1, y1, m0, m1);
+    comps.push({ cnt, inside, edge, ok: cnt >= 6 && !label && !pl, up: id });
     for (let t = 0; t < cnt; t++) comp[list[t]] = id;
   }
   // 칸 선을 사이에 두고 마주 보는 덩어리는 선에 끊긴 한 획이므로 한 묶음으로 본다
@@ -498,14 +541,25 @@ function readPageNo(page) {
   }
   if (glyphs.length < 3) return null;
   const get = (x, y) => dark[y * w + x];
-  const first = matchDigit(normDigit(get, w, h, glyphs[0]));
-  const last = matchDigit(normDigit(get, w, h, glyphs[glyphs.length - 1]));
+  const g0 = glyphs[0], gl = glyphs[glyphs.length - 1];
+  const v0 = normDigit(get, w, h, g0), vl = normDigit(get, w, h, gl);
+  const first = matchDigit(v0), last = matchDigit(vl);
+  // 뒤 숫자는 늘 전체 장 수(마지막 장 번호)다. 같은 종이·같은 글꼴로 찍혔으니, 앞 숫자가 뒤 숫자와
+  // 모양·폭이 거의 같으면 마지막 장이고, 다르면 마지막 장이 아니다 (실제 사진에서 '1'을 '4'로 읽던 문제)
+  let diff = 0;
+  for (let i = 0; i < v0.length; i++) diff += Math.abs(v0[i] - vl[i]);
+  const wr = (g0.x1 - g0.x0 + 1) / (gl.x1 - gl.x0 + 1);
+  if (last.d === PAGES) {
+    if (1 - diff / v0.length >= 0.85 && wr > 0.8 && wr < 1.25) return { page: PAGES, sure: true };
+    // 인쇄된 '1'은 다른 숫자보다 눈에 띄게 좁다
+    if (wr < 0.65 && first.ranked.some(([d]) => d === 1)) return { page: 1, sure: first.ranked.findIndex(([d]) => d === 1) <= 2 };
+  }
   // 마지막 장인지는 표 모양으로 확실히 안다
   const partialLast = LAST_COUNT < L.cols * L.rows;
   // (예전 양식은 장 수가 달라 마지막 장이 다르므로, 뒤 숫자(전체 장 수)까지 맞아야 확실하다고 본다)
   if (partialLast && !hasBottomRule(page)) return { page: PAGES, sure: last.d === PAGES };
   // 마지막 장이 아니라면, 마지막 장 번호로 읽힌 것은 두 번째 후보로 바꾼다
-  const cands = first.ranked.filter(([d]) => d <= PAGES && !(partialLast && d === PAGES));
+  const cands = first.ranked.filter(([d]) => d <= PAGES && !(partialLast && d === PAGES) && !(last.d === PAGES && d === PAGES));
   if (!cands.length) return null;
   const pick = cands[0][0], margin = cands[0][1] - (cands[1] ? cands[1][1] : 0);
   // 뒤 숫자(전체 장 수)가 맞게 읽혀야 앞 숫자도 믿는다
