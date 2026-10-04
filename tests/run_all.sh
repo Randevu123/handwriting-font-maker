@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/.."
 export PLAYWRIGHT_PATH="${PLAYWRIGHT_PATH:-$(npm root -g)/playwright}"
 bad=0
-for t in run_cutter run_collection run_font run_mobile run_center run_home run_review run_editor run_reset run_colab run_ai_refs; do
+for t in run_cutter run_collection run_font run_mobile run_center run_home run_review run_editor run_reset run_colab run_ai_refs run_check; do
   log=$(mktemp)
   if timeout 900 node "tests/$t.mjs" > "$log" 2>&1 && ! grep -q '^FAIL' "$log"; then
     echo "통과  $t"

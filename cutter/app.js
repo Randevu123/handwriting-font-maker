@@ -103,7 +103,7 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^=
 const pngOrNull = (v) => (typeof v === "string" && v.startsWith("data:image/png") ? v : null);
 function buildBackup() {
   const glyphs = [];
-  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}), ...(g.centered ? { centered: true } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}) });
+  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}), ...(g.centered ? { centered: true } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}), ...(g.aiSkip ? { aiSkip: g.aiSkip } : {}) });
   for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true, ...(g.orig ? { orig: g.orig } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}) });
   return { format: BACKUP_FORMAT, version: 1, createdAt: new Date().toISOString(), totalChars: CHARS.length, glyphs };
 }
@@ -171,7 +171,8 @@ async function loadBackup(file) {
     await tx(["glyphs", "picks"], "readwrite", (g, p) => {
       for (const it of fresh) {
         const orig = pngOrNull(it.orig);
-        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig, centered: it.centered === true } : {}), ...(typeof it.reviewed === "string" ? { reviewed: it.reviewed } : {}) });
+        const skip = Array.isArray(it.aiSkip) ? it.aiSkip.filter((p) => p === 0 || p === 1 || p === 2) : [];
+        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig, centered: it.centered === true } : {}), ...(typeof it.reviewed === "string" ? { reviewed: it.reviewed } : {}), ...(skip.length ? { aiSkip: skip } : {}) });
         r.onsuccess = () => {
           ids.push(r.result);
           // 후보가 하나뿐이면 그것을, 여럿이면 백업에서 고른 것만 쓴다 (안 고른 글자는 계속 '고를 글자')
@@ -206,7 +207,8 @@ async function resetAll() {
   }
   b.disabled = true;
   await tx(["glyphs", "picks"], "readwrite", (g, p) => { g.clear(); p.clear(); });
-  for (const k of ["aiReviewDone", "fontSaved", "rewrite", "lastBackup"]) { try { localStorage.removeItem(k); } catch {} }
+  pcClose();
+  for (const k of ["aiReviewDone", "fontSaved", "rewrite", "lastBackup", "aiT", "avSeen", "avDone"]) { try { localStorage.removeItem(k); } catch {} }
   rv.found = null;
   await loadCollection();
   renderAll();
@@ -836,6 +838,7 @@ async function downloadFont() {
   const msg = $("pv-dl-msg"), say = (t, k) => { msg.textContent = t; msg.dataset.kind = k || ""; };
   const { list, aiChars } = fontSources(null);
   if (!list.length) return say("아직 모인 글자가 없어서 글꼴을 만들 수 없습니다.", "error");
+  if (fqBlocking()) { renderMust(); return say(`자주 쓰는 AI 글자 ${fqInfo().left.length}자를 아직 확인하지 않았습니다. 5단계 '자주 쓰는 글자 확인'을 마치면 저장할 수 있어요.`, "error"); }
   $("pv-download").disabled = true;
   try {
     const set = await placeMany(list, (i, n) => { if (n > 50) say(`글꼴을 만드는 중입니다… ${i}/${n}자`); });
@@ -853,7 +856,7 @@ async function downloadFont() {
     if (code === "declined") say("저장을 취소했습니다.");
     else if (code === "rate_limited") say("이미 저장 확인 창이 열려 있습니다. 그 창에서 먼저 골라 주세요.");
     else say("이 화면에서는 파일을 저장할 수 없습니다. 컴퓨터 브라우저에서 index.html 파일을 열어 받아 주세요.", "error");
-  } finally { $("pv-download").disabled = false; }
+  } finally { $("pv-download").disabled = false; renderMust(); }
 }
 async function clearAI(btn) {
   if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "정말 지울까요? 한 번 더 누르기"; return; }
@@ -1055,6 +1058,494 @@ $("rv-hand").addEventListener("click", async () => {
 });
 // 검수 창 단축키
 
+// ================= 5단계 ①: AI가 배운 글자 조각 =================
+// 조각(초성 19·중성 21·받침 27)마다 그 조각이 들어간 글자를 AI로 그려, 조각 부분만 주황색으로 보여 준다.
+// 조각 부분은 같은 글자에서 그 조각만 다른 것으로 바꿔 그린 그림과 달라지는 곳으로 찾는다.
+// 조각을 누르면 그 조각을 익힌 내 글씨(본보기)가 나오고, 이상한 것을 빼거나 고치면 바로 다시 그린다.
+// 뺀 것은 글자 기록에 aiSkip(뺀 자리 번호)으로 남아, 다음에 AI 글자를 만들 때도 빠진다.
+const pc = { s: null, busy: false, t: null, sel: null, stop: false, tiles: new Map(), changed: new Set() };
+const PC_COLOR = [224, 98, 42];
+const pcSyl = (c, j, o) => String.fromCharCode(AI_FIRST + (c * 21 + j) * 28 + o);
+const pcName = (a) => { const [p, v] = aiSlot(a); return AI_PART_NAMES[p][v]; };
+const pcLearned = (p, v) => pc.s && pc.s.count(AI_BASE[p] + v) > 0;
+// 자리 p에서 익힌 조각 가운데 바라는 순서대로 하나 (없으면 아무거나)
+function pcPrefer(p, wish) {
+  for (const v of wish) if (pcLearned(p, v)) return v;
+  for (let v = p === 2 ? 1 : 0; v < AI_N[p]; v++) if (pcLearned(p, v)) return v;
+  return -1;
+}
+const VOWEL_KIND = (v) => ("ㅏㅐㅑㅒㅓㅔㅕㅖㅣ".includes(AI_JUNG[v]) ? 0 : "ㅗㅛㅜㅠㅡ".includes(AI_JUNG[v]) ? 1 : 2);
+// 조각 a가 들어간 글자 [초성, 중성, 받침]: 대표 하나 또는 보기 여러 개
+function pcSamples(a, many) {
+  const [p, v] = aiSlot(a);
+  // 초성 조각: [중성, 받침] 가·고·건·굴 / 중성 조각: [초성, 받침] 아·가·반·살 / 받침 조각: [초성, 중성] 아·머·보·수
+  const wishes = p === 0 ? [[0, 0], [8, 0], [4, 4], [13, 8]] : p === 1 ? [[11, 0], [0, 0], [7, 4], [9, 8]] : [[11, 0], [6, 4], [7, 8], [9, 13]];
+  const out = [];
+  for (const w of many ? wishes : wishes.slice(0, 1)) {
+    const parts = p === 0 ? [v, pcPrefer(1, [w[0]]), w[1] && pcLearned(2, w[1]) ? w[1] : 0]
+      : p === 1 ? [pcPrefer(0, [w[0]]), v, w[1] && pcLearned(2, w[1]) ? w[1] : 0]
+      : [pcPrefer(0, [w[0]]), pcPrefer(1, [w[1]]), v];
+    if (parts.every((x) => x >= 0)) { const c = pcSyl(...parts); if (!out.some((o) => o.c === c)) out.push({ c, parts }); }
+  }
+  return out;
+}
+// 조각만 다른 것으로 바꾼 글자 3개 (같은 짜임새끼리: 받침은 다른 받침, 모음은 같은 모양 갈래에서 모양이 다른 것부터)
+const PC_ALT = [[11, 0, 6, 9, 2, 18], null, [21, 4, 16, 19, 1, 8]];
+const PC_ALT_VOWEL = [[4, 0, 20, 6, 2, 1, 5], [8, 13, 18, 12, 17], [9, 14, 19, 11, 16, 10, 15]];
+function pcAlts(parts, p) {
+  const v = parts[p], order = p === 1 ? PC_ALT_VOWEL[VOWEL_KIND(v)] : PC_ALT[p], out = [];
+  for (const x of order) {
+    if (x === v || !pcLearned(p, x)) continue;
+    const q = [...parts]; q[p] = x; out.push(pcSyl(...q));
+    if (out.length === 3) break;
+  }
+  return out;
+}
+// 정사각형 이웃(반지름 r) 안에 하나라도 있으면 1
+function pcDilate(m, r) {
+  const S = AI_SIZE, h = new Uint8Array(S * S), out = new Uint8Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let v = 0;
+    for (let k = Math.max(0, x - r); k <= Math.min(S - 1, x + r) && !v; k++) v = m[y * S + k];
+    h[y * S + x] = v;
+  }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let v = 0;
+    for (let k = Math.max(0, y - r); k <= Math.min(S - 1, y + r) && !v; k++) v = h[k * S + x];
+    out[y * S + x] = v;
+  }
+  return out;
+}
+// 조각이 놓일 수 있는 대략의 자리 (글자 잉크 상자 안 0~1 비율). 한글 짜임: 모음 모양(세로·가로·섞임)과 받침 여부에 따라
+// 자리마다 넉넉하게 잡아, 찾은 조각이 다른 조각 자리로 번지지 않게 막는 데만 쓴다.
+function pcZone(parts, p, x, y) {
+  const k = VOWEL_KIND(parts[1]), jong = parts[2] > 0;
+  if (p === 2) return y > (k === 0 ? 0.5 : 0.55);
+  if (k === 0) return p === 0 ? x < 0.62 && (!jong || y < 0.68) : x > 0.38 && (!jong || y < 0.72);
+  if (k === 1) return p === 0 ? y < (jong ? 0.48 : 0.6) : y > (jong ? 0.28 : 0.38) && (!jong || y < 0.78);
+  return p === 0 ? x < 0.72 && y < (jong ? 0.48 : 0.62) : (x > 0.5 || y > (jong ? 0.3 : 0.4)) && (!jong || y < 0.75);
+}
+// 조각 자리 찾기. 조각 하나만 바꿔도 AI는 글자 전체를 조금씩 다르게 그리므로, 몇 칸 움직인 정도의 차이는 보지 않는다.
+//  1) 씨앗: 조각만 바꾼 글자(alts)의 획 근처에 없는 이 글자의 획, 그리고 alts에만 있는 획에 붙은 이 글자의 획
+//     (ㅣ처럼 다른 조각(ㅏ)에 포함되는 모양도 찾으려고)
+//  2) 씨앗에서 이 글자의 획을 따라 넓힌다. 모두 그 조각이 놓일 수 있는 자리(pcZone) 안에서만
+function pcMask(g, alts, t, parts, p) {
+  const S = AI_SIZE, N = S * S, tb = t * 255, ink = new Uint8Array(N), seed = new Uint8Array(N), zone = new Uint8Array(N);
+  let x0 = S, y0 = S, x1 = -1, y1 = -1;
+  for (let i = 0; i < N; i++) if ((ink[i] = g[i] < tb ? 1 : 0)) { const x = i % S, y = (i - x) / S; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return zone;
+  for (let i = 0; i < N; i++) { const x = i % S, y = (i - x) / S; zone[i] = pcZone(parts, p, (x - x0) / Math.max(1, x1 - x0), (y - y0) / Math.max(1, y1 - y0)) ? 1 : 0; }
+  const nearInk = pcDilate(ink, 3);
+  for (const h of alts) {
+    const o = new Uint8Array(N);
+    for (let i = 0; i < N; i++) o[i] = h[i] < tb ? 1 : 0;
+    const nearAlt = pcDilate(o, 3), only = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { if (ink[i] && !nearAlt[i]) seed[i] = 1; if (o[i] && !nearInk[i]) only[i] = 1; }
+    const touch = pcDilate(pcDenoise(only), 3);
+    for (let i = 0; i < N; i++) if (ink[i] && touch[i]) seed[i] = 1;
+  }
+  for (let i = 0; i < N; i++) seed[i] &= zone[i];
+  let m = pcDenoise(seed);
+  for (let k = 0; k < 24; k++) { const d = pcDilate(m, 1); for (let i = 0; i < N; i++) d[i] &= ink[i] & zone[i]; m = d; }
+  const out = pcDilate(m, 1);
+  for (let i = 0; i < N; i++) out[i] &= zone[i] | m[i];
+  return out;
+}
+// 이웃이 거의 없는 외톨이 칸은 버린다
+function pcDenoise(c) {
+  const S = AI_SIZE, out = new Uint8Array(S * S);
+  for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+    const i = y * S + x;
+    if (!c[i]) continue;
+    let n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) n += c[i + dy * S + dx];
+    if (n >= 4) out[i] = 1;
+  }
+  return out;
+}
+// 조각 a가 들어간 글자들을 그려 조각 부분을 칠한 PNG로: [{c, png}]
+async function pcPaint(list, a) {
+  const [p] = aiSlot(a), need = new Set();
+  for (const it of list) { need.add(it.c); it.alts = pcAlts(it.parts, p); it.alts.forEach((x) => need.add(x)); }
+  const g = await pc.s.draw([...need]);
+  return list.map((it) => {
+    const mask = it.alts.length ? pcMask(g.get(it.c), it.alts.map((x) => g.get(x)), pc.t, it.parts, p) : null;
+    return { c: it.c, png: aiPngOf(g.get(it.c), pc.t, (i) => (mask && mask[i] ? PC_COLOR : null)) };
+  });
+}
+const pcMsg = (t) => { $("pc-msg").textContent = t; };
+function pcClose() {
+  if (pc.s) { pc.s.close(); pc.s = null; }
+  pc.busy = false; pc.sel = null; pc.tiles.clear();
+  $("pc-grid").hidden = true; $("pc-detail").hidden = true; $("pc-track").hidden = true; $("pc-stop").hidden = true;
+  renderPieces();
+}
+function renderPieces() {
+  const can = !!col.byChar.size;
+  $("pc-open").disabled = pc.busy || !can || !!aiRun.stopper;
+  $("pc-open").lastChild.textContent = pc.s ? "조각 다시 보기" : "조각 보기";
+  $("pc-remake").hidden = !pc.s || !pc.changed.size || !col.ai.size || pc.busy;
+  if (!pc.s && !pc.busy) pcMsg(can ? "조각을 그리려면 AI 모델이 필요합니다. 처음 그릴 때 1~2분쯤 걸립니다." : "직접 쓴 한글이 아직 없습니다.");
+}
+async function pcStart() {
+  if (pc.busy) return;
+  if (!(await aiModelGet().catch(() => null))) { pcMsg("AI 모델 파일이 없습니다. 4단계 'AI로 채우기'에서 모델 파일을 먼저 골라 주세요."); return; }
+  if (pc.s) { pc.s.close(); pc.s = null; }
+  Object.assign(pc, { busy: true, stop: false, sel: null });
+  pc.tiles.clear();
+  $("pc-detail").hidden = true; $("pc-grid").hidden = true;
+  $("pc-track").hidden = false; $("pc-stop").hidden = false; renderPieces();
+  const bar = (f) => { $("pc-bar").style.width = Math.round(f * 100) + "%"; };
+  try {
+    const refs = await aiTrainRefs();
+    pc.s = await aiPieceSession({ refs, workers: window.AI_WORKERS || aiWorkers(), onStatus: (t, f) => { pcMsg(t); bar(f); } });
+    if (pc.stop) throw new Error("멈춤");
+    // 조각마다 대표 글자 하나
+    const all = [];
+    for (let a = 0; a < AI_ADDRS; a++) if (a !== AI_BASE[2] && pc.s.count(a)) all.push(a);
+    const reps = new Map(all.map((a) => [a, pcSamples(a, false)[0]]));
+    // 굵기 기준: 마지막으로 AI 글자를 만들 때 쓴 것 (없으면 대표 글자로 정한다)
+    let t = null;
+    try { t = parseFloat(localStorage.getItem("aiT")); } catch {}
+    if (!(t > 0)) t = pc.s.pickT([...(await pc.s.draw([...new Set([...reps.values()].filter(Boolean).map((r) => r.c))])).values()]);
+    pc.t = t;
+    buildPieceGrid();
+    for (let k = 0; k < all.length; k += 6) {
+      if (pc.stop || !pc.s) throw new Error("멈춤");
+      const chunk = all.slice(k, k + 6);
+      for (const a of chunk) { const r = reps.get(a); if (r) { const [out] = await pcPaint([r], a); pcTileImg(a, out); } }
+      bar(0.5 + (0.5 * (k + chunk.length)) / all.length);
+      pcMsg(`조각을 그리는 중입니다… ${Math.min(k + chunk.length, all.length)}/${all.length}`);
+    }
+    const few = all.filter((a) => pc.s.count(a) === 1).length;
+    pcMsg(`AI가 익힌 조각 ${all.length}개입니다.${few ? ` 노란 글씨 조각 ${few}개는 본보기가 하나뿐이라, 그 글씨가 이상하면 조각도 이상해집니다.` : ""} 이상해 보이는 조각을 눌러 보세요.`);
+    document.body.dataset.pcReady = "1";
+  } catch (e) {
+    if (pc.stop) { pcMsg("멈췄습니다."); if (pc.s) { pc.s.close(); pc.s = null; } $("pc-grid").hidden = true; }
+    else pcMsg(`조각을 그리지 못했습니다: ${e.message}. 컴퓨터의 크롬이나 엣지에서 다시 해 보세요.`);
+  } finally {
+    pc.busy = false; $("pc-track").hidden = true; $("pc-stop").hidden = true; renderPieces();
+  }
+}
+function buildPieceGrid() {
+  const box = $("pc-grid");
+  box.replaceChildren();
+  for (let p = 0; p < 3; p++) {
+    const row = document.createElement("div"); row.className = "pc-row";
+    const t = document.createElement("p"); t.className = "label"; t.textContent = AI_PART_TITLES[p]; row.append(t);
+    const tiles = document.createElement("div"); tiles.className = "pc-tiles";
+    for (let v = p === 2 ? 1 : 0; v < AI_N[p]; v++) {
+      const a = AI_BASE[p] + v, n = pc.s.count(a), b = document.createElement("button");
+      b.type = "button"; b.className = "pc-tile"; b.dataset.addr = a; b.setAttribute("aria-pressed", "false");
+      const im = new Image(); im.alt = "";
+      const nm = document.createElement("b"); nm.textContent = pcName(a);
+      const sm = document.createElement("small");
+      b.append(im, nm, sm);
+      if (!n) { b.disabled = true; sm.textContent = "본보기 없음"; im.hidden = true; }
+      else b.addEventListener("click", () => pcOpenPiece(a));
+      tiles.append(b); pc.tiles.set(a, b);
+      pcTileMeta(a);
+    }
+    row.append(tiles); box.append(row);
+  }
+  box.hidden = false;
+}
+function pcTileMeta(a) {
+  const b = pc.tiles.get(a);
+  if (!b || !pc.s) return;
+  const n = pc.s.count(a), off = pc.s.sources(a).length - n;
+  if (!n) return;
+  b.dataset.few = n === 1 ? "1" : "";
+  b.dataset.changed = pc.changed.has(a) ? "1" : "";
+  b.querySelector("small").textContent = `본보기 ${n}개${off ? ` · 뺌 ${off}` : ""}`;
+  b.setAttribute("aria-label", `${pcName(a)} (${AI_PART_TITLES[aiSlot(a)[0]]}) 조각, 본보기 ${n}개`);
+}
+function pcTileImg(a, out) { const b = pc.tiles.get(a); if (b) { const im = b.querySelector("img"); im.src = out.png; im.alt = out.c; } }
+// 조각 하나 자세히: 보기 글자와 본보기
+async function pcOpenPiece(a) {
+  if (!pc.s) return;
+  pc.sel = a;
+  for (const [k, b] of pc.tiles) b.setAttribute("aria-pressed", String(k === a));
+  const [p] = aiSlot(a);
+  $("pc-d-title").textContent = `'${pcName(a)}' ${AI_PART_TITLES[p]} 조각`;
+  $("pc-detail").hidden = false;
+  pcRenderSources(a);
+  await pcRenderExamples(a);
+  $("pc-detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+async function pcRenderExamples(a) {
+  const box = $("pc-d-ex");
+  box.setAttribute("aria-busy", "true");
+  const out = await pcPaint(pcSamples(a, true), a);
+  if (pc.sel !== a) return;
+  box.replaceChildren(...out.map((o) => {
+    const f = document.createElement("figure"), im = new Image(), c = document.createElement("figcaption");
+    im.src = o.png; im.alt = o.c; c.textContent = o.c + (col.byChar.has(o.c) ? " (직접 쓴 글자 있음)" : "");
+    f.append(im, c); return f;
+  }));
+  box.removeAttribute("aria-busy");
+  if (out[0]) pcTileImg(a, out[0]);
+  document.body.dataset.pcShown = String(a);
+}
+// 본보기 i의 글자 기록 (후보 목록에서 id로 찾는다)
+const pcGlyph = (it) => (col.byChar.get(it.char) || []).find((g) => g.id === it.ref.id) || null;
+function pcRenderSources(a) {
+  const [p] = aiSlot(a), idx = pc.s.sources(a), n = pc.s.count(a);
+  $("pc-d-src-title").textContent = `이 조각을 익힌 내 글씨 (${n}개${idx.length > n ? `, 뺀 것 ${idx.length - n}개` : ""})`;
+  $("pc-d-src").replaceChildren(...idx.map((i) => {
+    const it = pc.s.items[i], used = !it.skip.has(p), g = pcGlyph(it);
+    const card = document.createElement("div"); card.className = "pc-card"; card.dataset.used = used ? "1" : "0";
+    const im = new Image(); im.src = it.ref.png; im.alt = `${it.char} 본보기`;
+    const sm = document.createElement("small");
+    const picked = g && pickedGlyph(it.char) === g;
+    sm.textContent = `${it.char} · ${picked ? "고른 글씨" : "다른 후보"}${used ? "" : " · 뺌"}`;
+    const row = document.createElement("div"); row.className = "row";
+    const tg = document.createElement("button"); tg.type = "button"; tg.className = "btn small " + (used ? "quiet" : "accent");
+    tg.textContent = used ? "빼기" : "다시 넣기";
+    if (used && n <= 1) { tg.disabled = true; tg.title = "본보기가 하나뿐이라 뺄 수 없습니다. '고치기'로 손보세요."; }
+    tg.addEventListener("click", () => pcToggle(a, i, !used));
+    const fx = document.createElement("button"); fx.type = "button"; fx.className = "btn small ghost"; fx.textContent = "고치기";
+    fx.disabled = !g;
+    fx.addEventListener("click", () => pcFix(a, i));
+    row.append(tg, fx);
+    card.append(im, sm, row);
+    return card;
+  }));
+  if (n <= 1) $("pc-d-msg").textContent = "본보기가 하나뿐인 조각입니다. 이상하면 '고치기'로 그 글씨를 손보거나, 그 글자를 다시 써서 사진으로 넣으세요.";
+  else $("pc-d-msg").textContent = "";
+}
+async function pcToggle(a, i, use) {
+  if (!pc.s || pc.busy) return;
+  const [p] = aiSlot(a), it = pc.s.items[i];
+  $("pc-d-msg").textContent = use ? "다시 넣는 중입니다…" : "빼는 중입니다…";
+  await pc.s.setUse(i, p, use);
+  const g = pcGlyph(it);
+  if (g) {
+    const skip = new Set(g.aiSkip || []);
+    if (use) skip.delete(p); else skip.add(p);
+    const rec = { ...g };
+    if (skip.size) rec.aiSkip = [...skip].sort(); else delete rec.aiSkip;
+    await putGlyph(rec);
+  }
+  pc.changed.add(a);
+  pcTileMeta(a); pcRenderSources(a); renderPieces();
+  await pcRenderExamples(a);
+  $("pc-d-msg").textContent = (use ? `'${it.char}'를 다시 넣었습니다.` : `'${it.char}'를 이 조각에서 뺐습니다.`) + (col.ai.size ? " 위 '바뀐 조각으로 AI 글자 다시 만들기'를 누르면 이미 만든 AI 글자에도 반영됩니다." : " 'AI로 채우기'를 하면 반영됩니다.");
+}
+function pcFix(a, i) {
+  const it = pc.s.items[i], g = pcGlyph(it);
+  if (!g) return;
+  openEditor(it.char, g, null, { after: async (rec) => {
+    if (!pc.s) return;
+    $("pc-d-msg").textContent = "고친 글씨를 다시 읽는 중입니다…";
+    await pc.s.replace(i, rec.png);
+    hangulParts(it.char).forEach((v, p) => { if (!it.skip.has(p)) pc.changed.add(AI_BASE[p] + v); });
+    for (const k of pc.changed) pcTileMeta(k);
+    pcRenderSources(a); renderPieces();
+    await pcRenderExamples(a);
+    $("pc-d-msg").textContent = `'${it.char}'를 고쳤습니다. 이 글씨가 익히는 조각이 모두 바뀌었습니다.`;
+  } });
+}
+// 바뀐 조각이 들어간 AI 글자를 다시 만든다 (손으로 고친 AI 글자는 그대로)
+async function pcRemake() {
+  if (!pc.s || pc.busy || !pc.changed.size) return;
+  const chars = [...col.ai.values()].filter((g) => !g.orig && hangulParts(g.char).some((v, p) => pc.changed.has(AI_BASE[p] + v))).map((g) => g.char);
+  if (!chars.length) { pc.changed.clear(); renderPieces(); return; }
+  pc.busy = true; pc.stop = false; renderPieces();
+  $("pc-track").hidden = false; $("pc-stop").hidden = false;
+  let done = 0;
+  try {
+    for (let k = 0; k < chars.length; k += 48) {
+      if (pc.stop) break;
+      const part = chars.slice(k, k + 48), pngs = await pc.s.draw(part, pc.t);
+      const recs = part.map((c) => { const o = col.ai.get(c), r = { ...o, png: pngs.get(c), addedAt: Date.now() }; delete r.reviewed; return r; });
+      await tx("glyphs", "readwrite", (st) => { for (const r of recs) st.put(r); });
+      for (const r of recs) col.ai.set(r.char, r);
+      colVersion++;
+      done += part.length;
+      $("pc-bar").style.width = Math.round((done / chars.length) * 100) + "%";
+      pcMsg(`AI 글자를 다시 만드는 중입니다… ${done.toLocaleString("ko-KR")}/${chars.length.toLocaleString("ko-KR")}자`);
+    }
+    if (done === chars.length) pc.changed.clear();
+    for (const a of pc.tiles.keys()) pcTileMeta(a);
+    try { localStorage.removeItem("aiReviewDone"); } catch {}
+    rv.found = null;
+    pcMsg(done === chars.length ? `바뀐 조각이 들어간 AI 글자 ${done.toLocaleString("ko-KR")}자를 다시 만들었습니다. 아래 '자주 쓰는 글자 확인'에서 확인해 주세요.` : `멈췄습니다. ${done.toLocaleString("ko-KR")}자는 다시 만들었습니다.`);
+    document.body.dataset.pcRemade = String(done);
+  } catch (e) {
+    pcMsg(`다시 만들지 못했습니다: ${e.message}`);
+  } finally {
+    pc.busy = false; $("pc-track").hidden = true; $("pc-stop").hidden = true;
+    renderPieces(); renderAll();
+  }
+}
+$("pc-open").addEventListener("click", pcStart);
+$("pc-remake").addEventListener("click", pcRemake);
+$("pc-stop").addEventListener("click", () => { pc.stop = true; pcMsg("멈추는 중입니다…"); });
+$("pc-d-close").addEventListener("click", () => { pc.sel = null; $("pc-detail").hidden = true; for (const b of pc.tiles.values()) b.setAttribute("aria-pressed", "false"); });
+
+// ================= 5단계 ②: 자주 쓰는 글자 확인 (필수) =================
+// 일상 글에서 많이 쓰는 글자(frequent.js) 앞 FREQ_MUST자 가운데 AI가 만든 글자는 한 번씩 눈으로 확인해야 글꼴을 저장할 수 있다.
+// 한 화면에 FQ_PAGE자씩, 이상한 글자는 눌러 고치고 나머지는 '모두 괜찮아요'. 확인한 글자는 reviewed(그림의 지문)를 남긴다.
+const FREQ_MUST = 800; // 일상 글의 99%
+const FQ_PAGE = 40;
+let fqCache = { v: -1 };
+function fqInfo() {
+  if (fqCache.v === colVersion) return fqCache;
+  const top = [...FREQUENT].slice(0, FREQ_MUST), list = [], missing = [];
+  let hand = 0;
+  for (const c of top) {
+    if (col.byChar.has(c)) hand++;
+    else if (col.ai.has(c)) list.push(c);
+    else missing.push(c);
+  }
+  const left = list.filter((c) => !isReviewed(col.ai.get(c)));
+  fqCache = { v: colVersion, list, left, missing, hand };
+  return fqCache;
+}
+// 글꼴 저장 전에 확인할 것이 남았는지 (AI 글자를 쓰지 않으면 없음)
+const fqBlocking = () => col.ai.size > 0 && $("pv-use-ai").checked && fqInfo().left.length > 0;
+function renderFreq() {
+  const { list, left, missing, hand } = fqInfo();
+  $("fq-desc").textContent = `일상 글에서 가장 많이 쓰는 글자 ${FREQ_MUST}자(글의 99%) 중 직접 쓴 ${hand}자를 뺀 AI 글자 ${list.length}자는 꼭 한 번 눈으로 확인해야 글꼴을 저장할 수 있어요. 많이 쓰는 글자부터 ${FQ_PAGE}자씩 보여 줍니다. 이상한 글자는 눌러서 고치고, 나머지가 괜찮으면 아래 단추를 누르세요.`;
+  const done = list.length - left.length;
+  $("fq-bar").style.width = (list.length ? Math.round((done / list.length) * 100) : 0) + "%";
+  $("fq-state").textContent = !col.ai.size ? "아직 AI 글자가 없습니다. 4단계 'AI로 채우기'를 먼저 해 주세요."
+    : left.length ? `${list.length}자 중 ${done}자 확인 (남은 글자 ${left.length}자)` : `자주 쓰는 AI 글자 ${list.length}자를 모두 확인했습니다.`;
+  const page = left.slice(0, FQ_PAGE), grid = $("fq-grid");
+  grid.replaceChildren(...page.map((c) => {
+    const g = col.ai.get(c), b = document.createElement("button");
+    b.type = "button"; b.className = "fq-tile"; b.dataset.ch = c; b.setAttribute("aria-label", `${c} 고치기`);
+    const im = new Image(); im.src = g.png; im.alt = "";
+    const nm = document.createElement("span"); nm.textContent = c;
+    b.append(im, nm);
+    b.addEventListener("click", () => openEditor(c, col.ai.get(c), null, { after: () => renderFreq() }));
+    return b;
+  }));
+  $("fq-row").hidden = !page.length;
+  $("fq-ok-t").textContent = `이 ${page.length}자 모두 괜찮아요`;
+  $("fq-left").textContent = left.length > page.length ? `누르면 다음 ${Math.min(FQ_PAGE, left.length - page.length)}자가 나옵니다.` : "마지막 화면입니다.";
+  $("fq-missing").textContent = missing.length ? `자주 쓰는 글자 중 ${missing.length}자(${missing.slice(0, 12).join(" ")}${missing.length > 12 ? " …" : ""})는 직접 쓴 글자도 AI 글자도 없어 글꼴에 빠집니다. 빠진 조각을 더 써서 넣고 AI로 다시 채우세요.` : "";
+  document.body.dataset.fqLeft = String(left.length);
+}
+$("fq-ok").addEventListener("click", async () => {
+  const page = fqInfo().left.slice(0, FQ_PAGE);
+  if (!page.length) return;
+  const recs = page.map((c) => { const g = col.ai.get(c); return { ...g, reviewed: hash(g.png) }; });
+  await tx("glyphs", "readwrite", (st) => { for (const r of recs) st.put(r); });
+  for (const r of recs) col.ai.set(r.char, r);
+  colVersion++;
+  renderFreq(); renderHome(); renderMust();
+  if (!fqInfo().left.length) $("fq-panel").scrollIntoView({ block: "nearest" });
+});
+// 6단계 저장 단추 위의 안내
+function renderMust() {
+  const block = fqBlocking();
+  $("pv-must").hidden = !block;
+  if (block) $("pv-must-t").textContent = `자주 쓰는 AI 글자 ${fqInfo().left.length}자를 아직 확인하지 않았습니다. 5단계에서 확인해야 저장할 수 있어요.`;
+  $("pv-download").disabled = block;
+}
+$("pv-must-go").addEventListener("click", () => { showTab("review"); $("fq-panel").scrollIntoView({ block: "start" }); });
+
+// ================= 5단계 ④: 모든 글자 한 번에 보기 (최종 검수) =================
+// 글꼴에 들어갈 글자(한글 1만 1,172자 + 영문·숫자·기호)를 한 화면에. 보이는 줄만 그려서 1만 자도 가볍다.
+// '전체'에서 어디까지 내려 봤는지 기억하고, 끝까지 보면 '최종 검수 끝'을 누를 수 있다.
+const av = { filter: "all", list: [], cols: 1, size: 70, raf: 0, all: null, counts: { v: -1 } };
+function avAll() {
+  if (av.all) return av.all;
+  const out = [];
+  for (let x = AI_FIRST; x <= AI_LAST; x++) out.push(String.fromCharCode(x));
+  for (const c of CHARS) if (!isHangulSyllable(c)) out.push(c);
+  return (av.all = out);
+}
+function avGlyph(c) { return col.byChar.has(c) ? pickedGlyph(c) : col.ai.get(c) || null; }
+function avList(f) {
+  const all = avAll();
+  if (f === "ai") return all.filter((c) => !col.byChar.has(c) && col.ai.has(c));
+  if (f === "hand") return all.filter((c) => col.byChar.has(c));
+  if (f === "fixed") return all.filter((c) => { const g = avGlyph(c); return g && g.orig; });
+  if (f === "missing") return all.filter((c) => !avGlyph(c));
+  return all;
+}
+const avSeen = () => { try { return +localStorage.getItem("avSeen") || 0; } catch { return 0; } };
+const avDone = () => { try { return localStorage.getItem("avDone") === "1"; } catch { return false; } };
+function renderAllReview() {
+  av.list = avList(av.filter);
+  avLayout();
+}
+function avLayout() {
+  const sc = $("av-scroll"), w = sc.clientWidth - 12;
+  if (w <= 0) return;
+  av.cols = Math.max(4, Math.floor(w / 66));
+  av.size = Math.floor(w / av.cols);
+  $("av-inner").style.height = Math.ceil(av.list.length / av.cols) * av.size + 12 + "px";
+  avDraw();
+}
+function avDraw() {
+  av.raf = 0;
+  const sc = $("av-scroll"), S = av.size, n = av.list.length;
+  const r0 = Math.max(0, Math.floor(sc.scrollTop / S) - 2), r1 = Math.ceil((sc.scrollTop + sc.clientHeight) / S) + 2;
+  const tiles = [];
+  for (let i = r0 * av.cols; i < Math.min(n, r1 * av.cols); i++) {
+    const c = av.list[i], g = avGlyph(c), b = document.createElement("button");
+    b.type = "button"; b.dataset.ch = c;
+    b.className = "av-tile" + (!g ? " missing" : g.orig ? " fixed" : g.ai ? " ai" : "");
+    b.style.cssText = `left:${6 + (i % av.cols) * S + 2}px;top:${6 + Math.floor(i / av.cols) * S + 2}px;width:${S - 4}px;height:${S - 4}px`;
+    const nm = document.createElement("span"); nm.textContent = c;
+    if (g) { const im = new Image(); im.src = g.png; im.alt = ""; im.loading = "lazy"; b.append(im); b.setAttribute("aria-label", `${c} ${g.ai ? "AI 글자" : "직접 쓴 글자"}, 고치기`); }
+    else { b.disabled = true; b.setAttribute("aria-label", `${c} 없음`); }
+    b.append(nm);
+    tiles.push(b);
+  }
+  $("av-inner").replaceChildren(...tiles);
+  // '전체'를 어디까지 봤는지
+  if (av.filter === "all" && n) {
+    const last = Math.min(n, Math.ceil((sc.scrollTop + sc.clientHeight) / S) * av.cols);
+    if (last > avSeen()) { try { localStorage.setItem("avSeen", String(last)); } catch {} }
+  }
+  avState();
+}
+function avState() {
+  const total = avAll().length, seen = Math.min(total, avSeen()), done = avDone();
+  if (av.counts.v !== colVersion) {
+    av.counts = { v: colVersion, ai: 0, hand: 0, miss: 0 };
+    for (const c of avAll()) { if (col.byChar.has(c)) av.counts.hand++; else if (col.ai.has(c)) av.counts.ai++; else av.counts.miss++; }
+  }
+  const counts = av.counts;
+  $("av-state").textContent = (done ? "최종 검수를 마쳤습니다. " : `'전체'에서 ${seen.toLocaleString("ko-KR")} / ${total.toLocaleString("ko-KR")}자까지 봤어요 (${Math.floor((seen / total) * 100)}%). `) +
+    `직접 쓴 글자 ${counts.hand.toLocaleString("ko-KR")}자 · AI 글자 ${counts.ai.toLocaleString("ko-KR")}자 · 빠진 글자 ${counts.miss.toLocaleString("ko-KR")}자`;
+  $("av-done").disabled = done || seen < total;
+  $("av-done").textContent = done ? "최종 검수 마침" : "최종 검수 끝";
+}
+$("av-scroll").addEventListener("scroll", () => { if (!av.raf) av.raf = requestAnimationFrame(avDraw); });
+$("av-inner").addEventListener("click", (e) => {
+  const b = e.target.closest(".av-tile");
+  if (!b || b.disabled) return;
+  const c = b.dataset.ch, g = avGlyph(c);
+  if (g) openEditor(c, g, null, { after: () => { renderAllReview(); renderFreq(); } });
+});
+for (const b of document.querySelectorAll("[data-av]")) b.addEventListener("click", () => {
+  av.filter = b.dataset.av;
+  for (const o of document.querySelectorAll("[data-av]")) o.setAttribute("aria-pressed", String(o === b));
+  $("av-scroll").scrollTop = 0;
+  renderAllReview();
+});
+$("av-find").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const c = [...e.target.value.trim()][0];
+  let i = c ? av.list.indexOf(c) : -1;
+  if (i < 0 && c && av.filter !== "all") { document.querySelector('[data-av="all"]').click(); i = av.list.indexOf(c); }
+  if (i < 0) return;
+  $("av-scroll").scrollTop = Math.floor(i / av.cols) * av.size;
+  avDraw();
+  const t = document.querySelector(`.av-tile[data-ch="${CSS.escape(c)}"]`);
+  if (t) t.focus({ preventScroll: true });
+});
+$("av-done").addEventListener("click", () => { try { localStorage.setItem("avDone", "1"); } catch {} avState(); renderHome(); });
+window.addEventListener("resize", () => { if (!$("av-scroll").closest("[data-panel]").hidden) avLayout(); });
+function renderReviewTab() { renderPieces(); renderFreq(); renderReviewPanel(); renderAllReview(); }
+
 // ================= 이미 모은 글자를 가운데로 =================
 // 직접 쓴 글자(후보 모두)의 잉크 상자 가운데를 그림 가운데로 옮긴다. 크기는 그대로.
 // 손으로 고친 글자는 그대로 두고, 옮긴 글자는 '처음 자른 모양으로'로 되돌릴 수 있다.
@@ -1112,15 +1603,16 @@ function pageCopies(p) {
 }
 const copiesWritten = () => Math.max(0, ...Array.from({ length: PAGES }, (_, i) => pageCopies(i + 1)));
 // AI 본보기: 고른 후보는 늘, 나머지 후보는 검수에서 이상이 없을 때만(점·칸 선 조각이 있으면 뺀다. 확인한 것은 넣는다)
+// skip: 5단계 '조각 보기'에서 그 자리 조각을 익힐 때 빼기로 한 것
 async function aiTrainRefs() {
   const out = [];
   for (const c of CHARS) {
     if (!isHangulSyllable(c) || !col.byChar.has(c)) continue;
-    const pick = pickedGlyph(c);
-    out.push({ char: c, png: pick.png });
+    const pick = pickedGlyph(c), ref = (g) => ({ char: c, png: g.png, id: g.id, skip: g.aiSkip || [] });
+    out.push(ref(pick));
     for (const g of col.byChar.get(c)) {
       if (g === pick) continue;
-      if (isReviewed(g) || !inspectGlyph(await glyphAlpha(g.png), c, "hand").length) out.push({ char: c, png: g.png });
+      if (isReviewed(g) || !inspectGlyph(await glyphAlpha(g.png), c, "hand").length) out.push(ref(g));
     }
   }
   return out;
@@ -1274,6 +1766,7 @@ const aiStudio = {
   },
 };
 async function startAI() {
+  pcClose(); // 조각 보기가 열려 있으면 닫는다 (일꾼을 함께 쓰지 않게)
   try { localStorage.removeItem("aiReviewDone"); } catch {}
   rv.found = null;
   const { skip } = aiInputs();
@@ -1308,6 +1801,7 @@ async function startAI() {
   await loadCollection();
   renderAll();
   if (err) { aiMsg(`AI 글자를 만들지 못했습니다: ${err.message}. 컴퓨터의 크롬이나 엣지에서 다시 해 보세요.`, "error"); document.body.dataset.aiState = "error"; return; }
+  if (res.t) { try { localStorage.setItem("aiT", String(res.t)); } catch {} } // 조각 보기·다시 만들기에서 같은 굵기로
   aiMsg(res.stopped ? `멈췄습니다. 그때까지 만든 ${res.made.toLocaleString("ko-KR")}자는 저장했습니다.`
     : `AI 글자 ${res.made.toLocaleString("ko-KR")}자를 만들었습니다. '글꼴 만들기'에서 파란 밑줄로 확인할 수 있습니다.`, "ok");
   document.body.dataset.aiState = res.stopped ? "stopped" : "done";
@@ -1607,9 +2101,12 @@ function showTab(name) {
   if (name === "home") renderHome();
   if (name === "form") renderFormThumb();
   if (name === "preview") refreshPreview();
-  if (name === "review") renderReviewPanel();
+  if (name === "review") renderReviewTab();
+  else if (pc.s && !pc.busy) pcClose(); // 다른 단계로 가면 조각 보기를 닫아 메모리를 비운다
+  if (name === "preview") renderMust();
 }
-function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); renderHome(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else closeDetail(); } }
+function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); renderHome(); renderMust();
+  if (!document.querySelector('[data-panel="review"]').hidden) { renderFreq(); renderAllReview(); renderPieces(); } if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else closeDetail(); } }
 
 // ================= 옆 창(후보 고르기)과 가운데 창(고치기) =================
 function syncDrawer() {
@@ -1641,7 +2138,10 @@ function nextStep() {
   }
   if (choice > 0) return { tab: "status", filter: "choice", icon: "i-pen", title: `고를 글자 ${choice}자를 골라 주세요`, desc: "같은 글자를 여러 번 쓴 것이 있어요. 가장 마음에 드는 글씨 하나를 고르면 됩니다.", btn: "차례로 고르기" };
   if (!col.ai.size) return { tab: "ai", icon: "i-spark", title: "나머지 한글을 AI로 채워요", desc: "직접 쓴 글씨체로 나머지 한글을 이 컴퓨터 안에서 만듭니다. 20~40분쯤 걸립니다.", btn: "AI로 채우러 가기" };
-  if (!aiReviewDone()) return { tab: "review", icon: "i-search", title: "AI 글자 중 이상한 것만 확인해요", desc: "떨어진 점이나 끊긴 획처럼 이상해 보이는 글자만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 됩니다.", btn: "AI 글자 검수하러 가기" };
+  const fq = fqInfo().left.length;
+  if (fq) return { tab: "review", anchor: "fq-panel", icon: "i-search", title: `자주 쓰는 글자 ${fq}자를 확인해요`, desc: "AI가 만든 글자 중 일상 글에 자주 나오는 것은 꼭 한 번 눈으로 확인해야 글꼴을 저장할 수 있어요. 이상한 것만 눌러 고치고, 나머지는 '모두 괜찮아요'를 누르면 됩니다.", btn: "확인하러 가기" };
+  if (!aiReviewDone()) return { tab: "review", anchor: "rv-panel", icon: "i-search", title: "AI 글자 중 이상한 것만 확인해요", desc: "떨어진 점이나 끊긴 획처럼 이상해 보이는 글자만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 됩니다.", btn: "AI 글자 검수하러 가기" };
+  if (!avDone() && !fontSaved()) return { tab: "review", anchor: "av-panel", icon: "i-search", title: "모든 글자를 한 번 훑어봐요", desc: "글꼴에 들어갈 1만 1천여 자를 한 화면에서 쭉 내려 보며 마지막으로 검수합니다. 바로 저장해도 됩니다.", btn: "최종 검수하러 가기" };
   return { tab: "preview", icon: "i-font", title: fontSaved() ? "글꼴을 다시 저장할 수 있어요" : "글꼴 파일로 저장해요", desc: "문장을 쳐서 미리 보고, 굵기와 크기를 다듬은 뒤 글꼴 파일(.ttf)로 저장합니다.", btn: "글꼴 만들러 가기" };
 }
 function stepStates() {
@@ -1655,8 +2155,9 @@ function stepStates() {
       desc: "같은 글자를 여러 번 썼다면 하나를 고르고, 점이 묻거나 삐뚤어진 글자는 그림판처럼 칸 단위로 고칩니다." },
     { tab: "ai", t: "AI로 채우기", done: col.ai.size > 0, small: col.ai.size ? `AI 글자 ${col.ai.size.toLocaleString("ko-KR")}자` : "나머지 1만 1천 자",
       desc: "쓰지 않은 한글을 AI가 내 글씨체로 만듭니다. 30분쯤 걸리고, 만드는 과정을 화면으로 볼 수 있어요." },
-    { tab: "review", t: "AI 글자 다듬기", done: col.ai.size > 0 && aiReviewDone(), small: col.ai.size && aiReviewDone() ? "검수 마침" : "이상한 것만 확인",
-      desc: "AI 글자 중 점·끊긴 획처럼 이상해 보이는 것만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 돼요." },
+    { tab: "review", t: "AI 글자 다듬기", done: col.ai.size > 0 && !fqInfo().left.length && aiReviewDone(),
+      small: !col.ai.size ? "확인하고 고치기" : fqInfo().left.length ? `자주 쓰는 글자 ${fqInfo().left.length}자 확인` : aiReviewDone() ? (avDone() ? "최종 검수 마침" : "검수 마침") : "이상한 것 확인",
+      desc: "AI가 배운 조각을 보고 고친 뒤, 자주 쓰는 글자는 꼭 확인하고(필수), 이상해 보이는 글자와 모든 글자를 차례로 검수합니다." },
     { tab: "preview", t: "글꼴 만들기", done: fontSaved(), small: fontSaved() ? "저장했어요" : "미리 보고 저장",
       desc: "원하는 문장으로 미리 보고 TTF 글꼴 파일로 저장합니다. 파일을 설치하면 어느 프로그램에서나 쓸 수 있어요." },
   ];
@@ -1727,6 +2228,7 @@ $("next-go").addEventListener("click", () => {
   const n = nextStep();
   showTab(n.tab);
   if (n.filter === "choice") $("go-choice").click();
+  if (n.anchor) $(n.anchor).scrollIntoView({ block: "start" });
 });
 $("brand").addEventListener("click", (e) => { e.preventDefault(); showTab("home"); });
 
@@ -1793,7 +2295,7 @@ $("sample").addEventListener("click", runSample);
 const showPvSize = () => { $("pv-size-val").textContent = $("pv-size").value + "px"; };
 showPvSize();
 $("pv-text").addEventListener("input", schedulePreview);
-$("pv-use-ai").addEventListener("change", refreshPreview);
+$("pv-use-ai").addEventListener("change", () => { refreshPreview(); renderMust(); });
 const showWeight = () => { $("pv-weight-val").textContent = $("pv-weight").value + "%"; $("pv-weight").disabled = !$("pv-even").checked; };
 showWeight();
 $("pv-even").addEventListener("change", () => { showWeight(); refreshPreview(); });

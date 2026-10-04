@@ -311,6 +311,59 @@
   .cell.current { box-shadow: 0 0 0 3px var(--navy); }
   .cell .count { position: absolute; right: 4px; bottom: 2px; font-size: 11px; font-weight: 800; color: var(--accent); }
 
+  /* ===== 5단계: 조각, 자주 쓰는 글자, 모든 글자 ===== */
+  .sec-head { display: flex; gap: 14px; align-items: flex-start; }
+  .sec-head h2 small { font-size: 13px; font-weight: 700; color: var(--muted); margin-left: 6px; }
+  .sec-head h2 small.must { color: var(--accent-ink); background: var(--accent); padding: 1px 8px; border-radius: 999px; }
+  .sec-no { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--navy); color: var(--navy-ink); }
+  .pc-hi { color: #e0622a; }
+  .pc-grid { display: grid; gap: 10px; }
+  .pc-row { display: grid; gap: 6px; }
+  .pc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+  .pc-tile { position: relative; display: grid; justify-items: center; gap: 2px; padding: 5px 4px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+  .pc-tile:hover { border-color: var(--navy); }
+  .pc-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pc-tile[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--navy); }
+  .pc-tile img { width: 56px; height: 56px; background: #fff; border-radius: 6px; }
+  .pc-tile b { font-size: 16px; line-height: 1.2; }
+  .pc-tile small { font-size: 11px; color: var(--muted); line-height: 1.2; }
+  .pc-tile[data-few="1"] small { color: var(--warn); font-weight: 700; }
+  .pc-tile[data-changed="1"]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  .pc-tile:disabled { cursor: default; opacity: .55; }
+  .pc-detail { display: grid; gap: 10px; padding: 16px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+  .pc-ex { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pc-ex figure { margin: 0; display: grid; justify-items: center; gap: 2px; font-size: 13px; color: var(--muted); }
+  .pc-ex img { width: 96px; height: 96px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+  .pc-src { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  .pc-card { display: grid; justify-items: center; gap: 6px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+  .pc-card img { width: 80px; height: 80px; background: #fff; border-radius: 8px; border: 1px solid var(--line); }
+  .pc-card[data-used="0"] img { opacity: .3; }
+  .pc-card small { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.3; }
+  .pc-card .row { gap: 4px; justify-content: center; }
+  .fq-top { display: grid; gap: 8px; }
+  .fq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+  .fq-tile { position: relative; aspect-ratio: 1; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; }
+  .fq-tile:hover { border-color: var(--navy); }
+  .fq-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .fq-tile img { width: 100%; height: 100%; object-fit: contain; padding: 15% 6% 4%; display: block; }
+  .fq-tile span { position: absolute; left: 6px; top: 2px; font-size: 12.5px; font-weight: 700; color: #5d6474; }
+  .av-find { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+  .av-find input { width: 56px; text-align: center; font: inherit; font-size: 18px; padding: 4px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); }
+  .av-scroll { height: min(68vh, 640px); overflow-y: auto; position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .av-scroll:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .av-inner { position: relative; }
+  .av-tile { position: absolute; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; overflow: hidden; }
+  .av-tile img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 17% 5% 5%; }
+  .av-tile span { position: absolute; left: 4px; top: 0; font-size: 10.5px; font-weight: 700; color: #5d6474; line-height: 1.3; }
+  .av-tile.ai { box-shadow: inset 0 -3px 0 #3d7be0; }
+  .av-tile.fixed { box-shadow: inset 0 -3px 0 var(--ok); }
+  .av-tile.missing { background: transparent; border-style: dashed; border-color: var(--line-2); cursor: default; }
+  .av-tile.missing span { position: static; font-size: 18px; color: var(--faint); }
+  .av-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .av-key { display: inline-block; width: 1.3em; height: 3px; border-radius: 2px; vertical-align: .25em; }
+  .av-key.ai { background: #3d7be0; }
+  .av-key.fixed { background: var(--ok); }
+
   /* ===== 옆에서 나오는 후보 고르기 창 ===== */
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 100vw; z-index: 30; background: var(--surface);
             border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(23,35,58,.14); padding: 24px; overflow-y: auto; display: grid; gap: 14px; align-content: start; }
@@ -470,7 +523,7 @@
       <button type="button" role="tab" class="nav-btn" data-tab="ai" id="tab-ai" aria-selected="false">
         <span class="num">4</span><span class="nav-t"><b>AI로 채우기</b><small id="st-ai">나머지 1만 1천 자</small></span></button>
       <button type="button" role="tab" class="nav-btn" data-tab="review" id="tab-review" aria-selected="false">
-        <span class="num">5</span><span class="nav-t"><b>AI 글자 다듬기</b><small id="st-review">이상한 것만 확인</small></span></button>
+        <span class="num">5</span><span class="nav-t"><b>AI 글자 다듬기</b><small id="st-review">확인하고 고치기</small></span></button>
       <button type="button" role="tab" class="nav-btn" data-tab="preview" id="tab-preview" aria-selected="false">
         <span class="num">6</span><span class="nav-t"><b>글꼴 만들기</b><small id="st-preview">미리 보고 저장</small></span></button>
     </nav>
@@ -829,11 +882,54 @@
       <header class="page-head">
         <div>
           <p class="eyebrow">5단계 · 최종 검수</p>
-          <h1>AI 글자 중 이상한 것만 골라 확인해요</h1>
-          <p class="lede">떨어진 점, 흐린 얼룩, 테두리 선, 끊긴 획, 너무 가는 획, 뭉친 글자를 찾아 하나씩 보여 줍니다. 괜찮으면 '이상 없음', 아니면 '고치기'를 누르세요. 한 번 확인한 글자는 다시 보여 주지 않습니다.</p>
+          <h1>AI 글자를 확인하고 다듬어요</h1>
+          <p class="lede">AI가 배운 조각, 자주 쓰는 글자, 이상해 보이는 글자, 모든 글자 순서로 확인합니다. <b>2번 '자주 쓰는 글자 확인'은 꼭 해야</b> 글꼴을 저장할 수 있어요.</p>
         </div>
       </header>
+
+      <section class="card stack" id="pc-panel">
+        <div class="sec-head"><span class="sec-no">1</span><div><h2>AI가 배운 글자 조각 <small>권장</small></h2>
+          <p class="hint">AI는 내 글씨를 초성·중성·받침 조각으로 나눠 익힌 뒤, 조각을 짜 맞춰 새 글자를 만듭니다. 조각마다 AI가 익힌 모양을 <b class="pc-hi">주황색</b>으로 보여 줍니다. 이상한 조각을 누르면, 그 조각을 배운 내 글씨 중 이상한 것을 빼거나 고칠 수 있어요.</p></div></div>
+        <div class="row">
+          <button class="btn" id="pc-open" type="button"><svg class="ic"><use href="#i-search"/></svg>조각 보기</button>
+          <button class="btn accent" id="pc-remake" type="button" hidden>바뀐 조각으로 AI 글자 다시 만들기</button>
+          <button class="btn quiet" id="pc-stop" type="button" hidden>멈추기</button>
+        </div>
+        <div class="track" id="pc-track" hidden aria-hidden="true"><div id="pc-bar"></div></div>
+        <p class="hint" id="pc-msg" role="status"></p>
+        <div class="pc-grid" id="pc-grid" hidden></div>
+        <div class="pc-detail" id="pc-detail" hidden>
+          <div class="row" style="justify-content:space-between">
+            <h3 id="pc-d-title"></h3>
+            <button class="btn ghost small" id="pc-d-close" type="button">닫기</button>
+          </div>
+          <p class="label">AI가 이 조각으로 만든 글자 (주황: 이 조각)</p>
+          <div class="pc-ex" id="pc-d-ex"></div>
+          <p class="label" id="pc-d-src-title"></p>
+          <p class="hint">이상한 글씨는 '빼기'를 누르세요. 이 조각을 익힐 때만 빠지고, 같은 글씨의 다른 조각에는 그대로 쓰입니다. 위 글자가 바로 다시 그려집니다.</p>
+          <div class="pc-src" id="pc-d-src"></div>
+          <p class="hint" id="pc-d-msg" role="status"></p>
+        </div>
+      </section>
+
+      <section class="card stack" id="fq-panel">
+        <div class="sec-head"><span class="sec-no">2</span><div><h2>자주 쓰는 글자 확인 <small class="must">필수</small></h2>
+          <p class="hint" id="fq-desc"></p></div></div>
+        <div class="fq-top">
+          <p class="label" id="fq-state" style="font-size:15px;color:var(--ink)"></p>
+          <div class="track"><div id="fq-bar"></div></div>
+        </div>
+        <div class="fq-grid" id="fq-grid"></div>
+        <div class="row" id="fq-row">
+          <button class="btn accent" id="fq-ok" type="button"><svg class="ic"><use href="#i-check"/></svg><span id="fq-ok-t">이 글자들 모두 괜찮아요</span></button>
+          <span class="hint" id="fq-left"></span>
+        </div>
+        <p class="hint" id="fq-missing"></p>
+      </section>
+
       <section class="card stack" id="rv-panel">
+        <div class="sec-head"><span class="sec-no">3</span><div><h2>이상해 보이는 글자 찾기 <small>자동 검사</small></h2>
+          <p class="hint">떨어진 점, 흐린 얼룩, 테두리 선, 끊긴 획, 너무 가는 획, 뭉친 글자가 있는 AI 글자만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음', 아니면 고친 뒤 '저장하고 다음'을 누르세요.</p></div></div>
         <div class="ai-hero">
           <div class="stack" style="gap:6px">
             <p class="label" id="rv-state" style="font-size:15px;color:var(--ink)">아직 검사하지 않았습니다.</p>
@@ -851,6 +947,27 @@
           <button class="btn small" id="rv-bulk" type="button">한꺼번에 지우기</button>
         </div>
         <p class="hint" id="rv-bulk-msg" role="status"></p>
+      </section>
+
+      <section class="card stack" id="av-panel">
+        <div class="sec-head"><span class="sec-no">4</span><div><h2>모든 글자 한 번에 보기 <small>최종 검수</small></h2>
+          <p class="hint">글꼴에 들어갈 글자를 모두 한 화면에 보여 줍니다. 쭉 내려 보며 이상한 글자를 누르면 바로 고칠 수 있어요. 끝까지 내려 보면 '최종 검수 끝'을 누를 수 있습니다.</p></div></div>
+        <div class="toolbar">
+          <div class="chips" role="group" aria-label="보일 글자">
+            <button type="button" class="chip" data-av="all" aria-pressed="true">전체</button>
+            <button type="button" class="chip" data-av="ai" aria-pressed="false">AI 글자</button>
+            <button type="button" class="chip" data-av="hand" aria-pressed="false">직접 쓴 글자</button>
+            <button type="button" class="chip" data-av="fixed" aria-pressed="false">고친 글자</button>
+            <button type="button" class="chip" data-av="missing" aria-pressed="false">빠진 글자</button>
+          </div>
+          <label class="av-find" for="av-find">찾아가기 <input id="av-find" type="text" maxlength="2" placeholder="뷁" autocomplete="off"></label>
+        </div>
+        <div class="av-scroll" id="av-scroll" tabindex="0" aria-label="모든 글자"><div class="av-inner" id="av-inner"></div></div>
+        <div class="row" style="justify-content:space-between">
+          <p class="hint" id="av-state"></p>
+          <button class="btn accent" id="av-done" type="button" disabled>최종 검수 끝</button>
+        </div>
+        <p class="hint av-legend"><span class="av-key ai" aria-hidden="true"></span> AI 글자 · <span class="av-key fixed" aria-hidden="true"></span> 손으로 고친 글자 · 점선: 아직 없는 글자</p>
       </section>
     </div>
 
@@ -885,6 +1002,7 @@
               </label>
             </div>
             <button class="btn accent big" id="pv-download" type="button"><svg class="ic"><use href="#i-font"/></svg>글꼴 파일(.ttf) 저장</button>
+            <div class="notice" id="pv-must" hidden style="grid-column:1/-1"><span id="pv-must-t"></span><button class="btn small" id="pv-must-go" type="button">확인하러 가기</button></div>
             <p id="pv-dl-msg" role="status" style="grid-column:1/-1"></p>
             <details style="grid-column:1/-1">
               <summary>저장한 글꼴 설치하는 방법</summary>
@@ -1101,6 +1219,9 @@
 </script>
 <script>
 /*REVIEW_JS*/
+</script>
+<script>
+/*FREQ_JS*/
 </script>
 <script>
 /*APP_JS*/

@@ -311,6 +311,59 @@
   .cell.current { box-shadow: 0 0 0 3px var(--navy); }
   .cell .count { position: absolute; right: 4px; bottom: 2px; font-size: 11px; font-weight: 800; color: var(--accent); }
 
+  /* ===== 5단계: 조각, 자주 쓰는 글자, 모든 글자 ===== */
+  .sec-head { display: flex; gap: 14px; align-items: flex-start; }
+  .sec-head h2 small { font-size: 13px; font-weight: 700; color: var(--muted); margin-left: 6px; }
+  .sec-head h2 small.must { color: var(--accent-ink); background: var(--accent); padding: 1px 8px; border-radius: 999px; }
+  .sec-no { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--navy); color: var(--navy-ink); }
+  .pc-hi { color: #e0622a; }
+  .pc-grid { display: grid; gap: 10px; }
+  .pc-row { display: grid; gap: 6px; }
+  .pc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+  .pc-tile { position: relative; display: grid; justify-items: center; gap: 2px; padding: 5px 4px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+  .pc-tile:hover { border-color: var(--navy); }
+  .pc-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pc-tile[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--navy); }
+  .pc-tile img { width: 56px; height: 56px; background: #fff; border-radius: 6px; }
+  .pc-tile b { font-size: 16px; line-height: 1.2; }
+  .pc-tile small { font-size: 11px; color: var(--muted); line-height: 1.2; }
+  .pc-tile[data-few="1"] small { color: var(--warn); font-weight: 700; }
+  .pc-tile[data-changed="1"]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  .pc-tile:disabled { cursor: default; opacity: .55; }
+  .pc-detail { display: grid; gap: 10px; padding: 16px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+  .pc-ex { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pc-ex figure { margin: 0; display: grid; justify-items: center; gap: 2px; font-size: 13px; color: var(--muted); }
+  .pc-ex img { width: 96px; height: 96px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+  .pc-src { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  .pc-card { display: grid; justify-items: center; gap: 6px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+  .pc-card img { width: 80px; height: 80px; background: #fff; border-radius: 8px; border: 1px solid var(--line); }
+  .pc-card[data-used="0"] img { opacity: .3; }
+  .pc-card small { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.3; }
+  .pc-card .row { gap: 4px; justify-content: center; }
+  .fq-top { display: grid; gap: 8px; }
+  .fq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+  .fq-tile { position: relative; aspect-ratio: 1; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; }
+  .fq-tile:hover { border-color: var(--navy); }
+  .fq-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .fq-tile img { width: 100%; height: 100%; object-fit: contain; padding: 15% 6% 4%; display: block; }
+  .fq-tile span { position: absolute; left: 6px; top: 2px; font-size: 12.5px; font-weight: 700; color: #5d6474; }
+  .av-find { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+  .av-find input { width: 56px; text-align: center; font: inherit; font-size: 18px; padding: 4px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); }
+  .av-scroll { height: min(68vh, 640px); overflow-y: auto; position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .av-scroll:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .av-inner { position: relative; }
+  .av-tile { position: absolute; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; overflow: hidden; }
+  .av-tile img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 17% 5% 5%; }
+  .av-tile span { position: absolute; left: 4px; top: 0; font-size: 10.5px; font-weight: 700; color: #5d6474; line-height: 1.3; }
+  .av-tile.ai { box-shadow: inset 0 -3px 0 #3d7be0; }
+  .av-tile.fixed { box-shadow: inset 0 -3px 0 var(--ok); }
+  .av-tile.missing { background: transparent; border-style: dashed; border-color: var(--line-2); cursor: default; }
+  .av-tile.missing span { position: static; font-size: 18px; color: var(--faint); }
+  .av-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .av-key { display: inline-block; width: 1.3em; height: 3px; border-radius: 2px; vertical-align: .25em; }
+  .av-key.ai { background: #3d7be0; }
+  .av-key.fixed { background: var(--ok); }
+
   /* ===== 옆에서 나오는 후보 고르기 창 ===== */
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 100vw; z-index: 30; background: var(--surface);
             border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(23,35,58,.14); padding: 24px; overflow-y: auto; display: grid; gap: 14px; align-content: start; }
@@ -470,7 +523,7 @@
       <button type="button" role="tab" class="nav-btn" data-tab="ai" id="tab-ai" aria-selected="false">
         <span class="num">4</span><span class="nav-t"><b>AI로 채우기</b><small id="st-ai">나머지 1만 1천 자</small></span></button>
       <button type="button" role="tab" class="nav-btn" data-tab="review" id="tab-review" aria-selected="false">
-        <span class="num">5</span><span class="nav-t"><b>AI 글자 다듬기</b><small id="st-review">이상한 것만 확인</small></span></button>
+        <span class="num">5</span><span class="nav-t"><b>AI 글자 다듬기</b><small id="st-review">확인하고 고치기</small></span></button>
       <button type="button" role="tab" class="nav-btn" data-tab="preview" id="tab-preview" aria-selected="false">
         <span class="num">6</span><span class="nav-t"><b>글꼴 만들기</b><small id="st-preview">미리 보고 저장</small></span></button>
     </nav>
@@ -829,11 +882,54 @@
       <header class="page-head">
         <div>
           <p class="eyebrow">5단계 · 최종 검수</p>
-          <h1>AI 글자 중 이상한 것만 골라 확인해요</h1>
-          <p class="lede">떨어진 점, 흐린 얼룩, 테두리 선, 끊긴 획, 너무 가는 획, 뭉친 글자를 찾아 하나씩 보여 줍니다. 괜찮으면 '이상 없음', 아니면 '고치기'를 누르세요. 한 번 확인한 글자는 다시 보여 주지 않습니다.</p>
+          <h1>AI 글자를 확인하고 다듬어요</h1>
+          <p class="lede">AI가 배운 조각, 자주 쓰는 글자, 이상해 보이는 글자, 모든 글자 순서로 확인합니다. <b>2번 '자주 쓰는 글자 확인'은 꼭 해야</b> 글꼴을 저장할 수 있어요.</p>
         </div>
       </header>
+
+      <section class="card stack" id="pc-panel">
+        <div class="sec-head"><span class="sec-no">1</span><div><h2>AI가 배운 글자 조각 <small>권장</small></h2>
+          <p class="hint">AI는 내 글씨를 초성·중성·받침 조각으로 나눠 익힌 뒤, 조각을 짜 맞춰 새 글자를 만듭니다. 조각마다 AI가 익힌 모양을 <b class="pc-hi">주황색</b>으로 보여 줍니다. 이상한 조각을 누르면, 그 조각을 배운 내 글씨 중 이상한 것을 빼거나 고칠 수 있어요.</p></div></div>
+        <div class="row">
+          <button class="btn" id="pc-open" type="button"><svg class="ic"><use href="#i-search"/></svg>조각 보기</button>
+          <button class="btn accent" id="pc-remake" type="button" hidden>바뀐 조각으로 AI 글자 다시 만들기</button>
+          <button class="btn quiet" id="pc-stop" type="button" hidden>멈추기</button>
+        </div>
+        <div class="track" id="pc-track" hidden aria-hidden="true"><div id="pc-bar"></div></div>
+        <p class="hint" id="pc-msg" role="status"></p>
+        <div class="pc-grid" id="pc-grid" hidden></div>
+        <div class="pc-detail" id="pc-detail" hidden>
+          <div class="row" style="justify-content:space-between">
+            <h3 id="pc-d-title"></h3>
+            <button class="btn ghost small" id="pc-d-close" type="button">닫기</button>
+          </div>
+          <p class="label">AI가 이 조각으로 만든 글자 (주황: 이 조각)</p>
+          <div class="pc-ex" id="pc-d-ex"></div>
+          <p class="label" id="pc-d-src-title"></p>
+          <p class="hint">이상한 글씨는 '빼기'를 누르세요. 이 조각을 익힐 때만 빠지고, 같은 글씨의 다른 조각에는 그대로 쓰입니다. 위 글자가 바로 다시 그려집니다.</p>
+          <div class="pc-src" id="pc-d-src"></div>
+          <p class="hint" id="pc-d-msg" role="status"></p>
+        </div>
+      </section>
+
+      <section class="card stack" id="fq-panel">
+        <div class="sec-head"><span class="sec-no">2</span><div><h2>자주 쓰는 글자 확인 <small class="must">필수</small></h2>
+          <p class="hint" id="fq-desc"></p></div></div>
+        <div class="fq-top">
+          <p class="label" id="fq-state" style="font-size:15px;color:var(--ink)"></p>
+          <div class="track"><div id="fq-bar"></div></div>
+        </div>
+        <div class="fq-grid" id="fq-grid"></div>
+        <div class="row" id="fq-row">
+          <button class="btn accent" id="fq-ok" type="button"><svg class="ic"><use href="#i-check"/></svg><span id="fq-ok-t">이 글자들 모두 괜찮아요</span></button>
+          <span class="hint" id="fq-left"></span>
+        </div>
+        <p class="hint" id="fq-missing"></p>
+      </section>
+
       <section class="card stack" id="rv-panel">
+        <div class="sec-head"><span class="sec-no">3</span><div><h2>이상해 보이는 글자 찾기 <small>자동 검사</small></h2>
+          <p class="hint">떨어진 점, 흐린 얼룩, 테두리 선, 끊긴 획, 너무 가는 획, 뭉친 글자가 있는 AI 글자만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음', 아니면 고친 뒤 '저장하고 다음'을 누르세요.</p></div></div>
         <div class="ai-hero">
           <div class="stack" style="gap:6px">
             <p class="label" id="rv-state" style="font-size:15px;color:var(--ink)">아직 검사하지 않았습니다.</p>
@@ -851,6 +947,27 @@
           <button class="btn small" id="rv-bulk" type="button">한꺼번에 지우기</button>
         </div>
         <p class="hint" id="rv-bulk-msg" role="status"></p>
+      </section>
+
+      <section class="card stack" id="av-panel">
+        <div class="sec-head"><span class="sec-no">4</span><div><h2>모든 글자 한 번에 보기 <small>최종 검수</small></h2>
+          <p class="hint">글꼴에 들어갈 글자를 모두 한 화면에 보여 줍니다. 쭉 내려 보며 이상한 글자를 누르면 바로 고칠 수 있어요. 끝까지 내려 보면 '최종 검수 끝'을 누를 수 있습니다.</p></div></div>
+        <div class="toolbar">
+          <div class="chips" role="group" aria-label="보일 글자">
+            <button type="button" class="chip" data-av="all" aria-pressed="true">전체</button>
+            <button type="button" class="chip" data-av="ai" aria-pressed="false">AI 글자</button>
+            <button type="button" class="chip" data-av="hand" aria-pressed="false">직접 쓴 글자</button>
+            <button type="button" class="chip" data-av="fixed" aria-pressed="false">고친 글자</button>
+            <button type="button" class="chip" data-av="missing" aria-pressed="false">빠진 글자</button>
+          </div>
+          <label class="av-find" for="av-find">찾아가기 <input id="av-find" type="text" maxlength="2" placeholder="뷁" autocomplete="off"></label>
+        </div>
+        <div class="av-scroll" id="av-scroll" tabindex="0" aria-label="모든 글자"><div class="av-inner" id="av-inner"></div></div>
+        <div class="row" style="justify-content:space-between">
+          <p class="hint" id="av-state"></p>
+          <button class="btn accent" id="av-done" type="button" disabled>최종 검수 끝</button>
+        </div>
+        <p class="hint av-legend"><span class="av-key ai" aria-hidden="true"></span> AI 글자 · <span class="av-key fixed" aria-hidden="true"></span> 손으로 고친 글자 · 점선: 아직 없는 글자</p>
       </section>
     </div>
 
@@ -885,6 +1002,7 @@
               </label>
             </div>
             <button class="btn accent big" id="pv-download" type="button"><svg class="ic"><use href="#i-font"/></svg>글꼴 파일(.ttf) 저장</button>
+            <div class="notice" id="pv-must" hidden style="grid-column:1/-1"><span id="pv-must-t"></span><button class="btn small" id="pv-must-go" type="button">확인하러 가기</button></div>
             <p id="pv-dl-msg" role="status" style="grid-column:1/-1"></p>
             <details style="grid-column:1/-1">
               <summary>저장한 글꼴 설치하는 방법</summary>
@@ -2465,7 +2583,7 @@ async function gunzip(buf) {
 // 브라우저가 한 일꾼에 CPU 하나만 쓰게 하므로, 일꾼 여럿에 글자를 나눠 맡긴다
 function aiWorkerMain() {
   const MS = 256 * 16 * 16, KS = 128 * 32 * 32, IMG = 128 * 128;
-  let ort = null, sess = null, mem = null, skip = null;
+  let ort = null, sess = {}, mem = null, skip = null; // sess: enc(글자 → 조각 특징), dec(조각 특징 → 글자)
   const f16 = new Float32Array(65536);
   for (let h = 0; h < 65536; h++) {
     const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
@@ -2511,21 +2629,22 @@ function aiWorkerMain() {
         ort.env.wasm.numThreads = 1;
         ort.env.wasm.proxy = false;
       }
-      if (sess) { await sess.release(); sess = null; }
+      for (const k of [...(m.drop || []), m.name]) if (sess[k]) { await sess[k].release(); delete sess[k]; }
       const graph = new Uint8Array(await gunzip(m.graph));
       const w = unpack(m.packed, m.tensors, m.size);
-      sess = await ort.InferenceSession.create(graph, { executionProviders: ["wasm"], externalData: [{ path: "w.bin", data: new Uint8Array(w.buffer) }] });
+      sess[m.name] = await ort.InferenceSession.create(graph, { executionProviders: ["wasm"], externalData: [{ path: "w.bin", data: new Uint8Array(w.buffer) }] });
       return {};
     },
-    // 직접 쓴 글자들 → 조각 주소별 특징 합계
+    // 직접 쓴 글자들 → 조각 주소별 특징 합계 (주소가 -1이면 그 조각은 익히지 않는다)
     async encode(m) {
       const n = m.addrs.length / 3, cs = new Float32Array(68 * MS), ks = new Float32Array(68 * KS), cnt = new Int32Array(68);
       for (let i = 0; i < n; i += 4) {
         const b = Math.min(4, n - i);
-        const out = await sess.run({ img: new ort.Tensor("float32", m.imgs.subarray(i * IMG, (i + b) * IMG), [b, 1, 128, 128]) });
+        const out = await sess.enc.run({ img: new ort.Tensor("float32", m.imgs.subarray(i * IMG, (i + b) * IMG), [b, 1, 128, 128]) });
         const c = out.comp.data, k = out.skip.data;
         for (let j = 0; j < b; j++) for (let p = 0; p < 3; p++) {
           const a = m.addrs[(i + j) * 3 + p], co = (j * 3 + p) * MS, ko = (j * 3 + p) * KS;
+          if (a < 0) continue;
           cnt[a]++;
           for (let x = 0; x < MS; x++) cs[a * MS + x] += c[co + x];
           for (let x = 0; x < KS; x++) ks[a * KS + x] += k[ko + x];
@@ -2534,7 +2653,19 @@ function aiWorkerMain() {
       }
       return { result: { cs, ks, cnt }, transfer: [cs.buffer, ks.buffer, cnt.buffer] };
     },
+    // 글자 몇 개의 조각 특징을 하나씩 (조각 보기에서 본보기 하나를 빼거나 넣을 때)
+    async encodeEach(m) {
+      const n = m.imgs.length / IMG, comp = new Float32Array(n * 3 * MS), sk = new Float32Array(n * 3 * KS);
+      for (let i = 0; i < n; i += 4) {
+        const b = Math.min(4, n - i);
+        const out = await sess.enc.run({ img: new ort.Tensor("float32", m.imgs.subarray(i * IMG, (i + b) * IMG), [b, 1, 128, 128]) });
+        comp.set(out.comp.data, i * 3 * MS); sk.set(out.skip.data, i * 3 * KS);
+      }
+      return { result: { comp, skip: sk }, transfer: [comp.buffer, sk.buffer] };
+    },
     async memory(m) { mem = m.mem; skip = m.skip; return {}; },
+    // 조각 하나의 기억만 바꾼다
+    async memSet(m) { mem.set(m.m, m.a * MS); skip.set(m.s, m.a * KS); return {}; },
     // 조각 주소 3개씩 → 글자 그림. t가 있으면 PNG, 없으면 밝기 배열
     async decode(m) {
       const n = m.addrs.length / 3;
@@ -2545,7 +2676,7 @@ function aiWorkerMain() {
           comp.set(mem.subarray(a * MS, (a + 1) * MS), (j * 3 + p) * MS);
           sk.set(skip.subarray(a * KS, (a + 1) * KS), (j * 3 + p) * KS);
         }
-        const out = await sess.run({ comp: new ort.Tensor("float32", comp, [b, 3, 256, 16, 16]), skip: new ort.Tensor("float32", sk, [b, 3, 128, 32, 32]) });
+        const out = await sess.dec.run({ comp: new ort.Tensor("float32", comp, [b, 3, 256, 16, 16]), skip: new ort.Tensor("float32", sk, [b, 3, 128, 32, 32]) });
         const items = [];
         for (let j = 0; j < b; j++) {
           const gray = toGray(out.out.data, j * IMG);
@@ -2645,10 +2776,33 @@ function boxFill(dark, S) {
 }
 const median = (v) => { const s = [...v].sort((a, b) => a - b); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
 
-// 본보기 글자(직접 쓴 한글)와 만들 수 있는 글자 목록
+
+// ---------- 본보기와 조각 기억 ----------
+const AI_MS = 256 * 16 * 16, AI_KS = 128 * 32 * 32, AI_IMG = AI_SIZE * AI_SIZE;
+// 조각 주소(0~67) → [자리(0 초성, 1 중성, 2 받침), 그 자리의 번호]
+const aiSlot = (a) => { const p = a < AI_BASE[1] ? 0 : a < AI_BASE[2] ? 1 : 2; return [p, a - AI_BASE[p]]; };
+// 본보기 글자들 → 모델 입력. refs: [{char, png, skip?}] skip: 그 자리(0~2)의 조각을 익힐 때는 이 본보기를 빼라는 뜻
+async function aiPrepare(refs) {
+  const items = [];
+  for (const r of refs) {
+    const al = await glyphAlpha(r.png), box = aiInkBox(al.a, al.s);
+    if (box) items.push({ char: r.char, ref: r, skip: new Set(r.skip || []), al, box });
+  }
+  if (!items.length) throw new Error("직접 쓴 한글이 없습니다");
+  const sides = items.map((it) => Math.max(it.box.w, it.box.h)).sort((a, b) => a - b);
+  const canvas = sides[Math.floor(sides.length * 0.9)];
+  return { items, canvas, imgs: items.map((it) => toModelImage(it.al, it.box, canvas)) };
+}
+// 본보기 하나의 조각 주소 3개 (뺀 자리는 -1)
+const aiItemAddrs = (it) => hangulParts(it.char).map((v, p) => (it.skip.has(p) ? -1 : AI_BASE[p] + v));
+
+// 본보기 글자(문자열 또는 {char, skip})와 만들 수 있는 글자 목록
 function aiPlan(refChars, skip) {
   const have = [new Set(), new Set(), new Set()];
-  for (const c of refChars) hangulParts(c).forEach((v, k) => have[k].add(v));
+  for (const r of refChars) {
+    const c = typeof r === "string" ? r : r.char, sk = new Set(typeof r === "string" ? [] : r.skip || []);
+    hangulParts(c).forEach((v, k) => { if (!sk.has(k)) have[k].add(v); });
+  }
   const lack = [];
   AI_N.forEach((n, k) => { for (let i = 0; i < n; i++) if (!have[k].has(i)) lack.push([AI_CHO, AI_JUNG, AI_JONG][k][i] + (k === 0 ? "(초성)" : k === 2 ? "(받침)" : "")); });
   const targets = [];
@@ -2660,37 +2814,12 @@ function aiPlan(refChars, skip) {
   return { targets, lack };
 }
 
-// ---------- 전체 과정 ----------
-// refs: [{char, png}] 직접 쓴 한글(고른 후보), skip: 만들지 않을 글자
-// 결과는 onSave([{char, png}])로 조금씩 넘긴다. stopper.stop()으로 멈춘다.
-// onEvent: 화면에 과정을 보여 주려고 알리는 것
-//   {stage:"learn", chars}  본보기 글자를 읽음 · {stage:"memory", count} 조각 기억을 모음
-//   {stage:"make", char, gray | png}  글자 하나를 만듦 (gray: 굵기 기준을 정하기 전의 회색 그림)
-async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, onEvent, stopper }) {
-  const say = onStatus || (() => {}), ev = onEvent || (() => {});
+// 모델 파일을 열고 일꾼 n개를 준비한다 (브라우저는 일꾼 하나에 CPU 하나만 쓰게 하므로 여럿에 나눠 맡긴다)
+async function aiOpen(n) {
   const rec = await aiModelGet();
   if (!rec) throw new Error("AI 모델 파일을 먼저 골라 주세요");
   const blob = rec.blob, h = await aiReadHeader(blob);
   const part = (o) => blob.slice(h.dataStart + o.off, h.dataStart + o.off + o.len).arrayBuffer();
-
-  // 1) 본보기 글자를 모델 입력으로
-  say("본보기 글자를 준비하는 중입니다…", 0);
-  const items = [];
-  for (const r of refs) {
-    const al = await glyphAlpha(r.png), box = aiInkBox(al.a, al.s);
-    if (box) items.push({ char: r.char, al, box });
-  }
-  if (!items.length) throw new Error("직접 쓴 한글이 없습니다");
-  const sides = items.map((it) => Math.max(it.box.w, it.box.h)).sort((a, b) => a - b);
-  const canvas = sides[Math.floor(sides.length * 0.9)];
-  const imgs = items.map((it) => toModelImage(it.al, it.box, canvas));
-  const plan = aiPlan(items.map((it) => it.char), skip);
-  let targets = plan.targets;
-  if (only) targets = targets.filter((c) => only.includes(c));
-  if (!targets.length) return { made: 0, lack: plan.lack, targets: 0 };
-
-  // 2) 일꾼 준비
-  const nw = Math.max(1, Math.min(workers || 4, targets.length));
   const [js, wasmGz] = await Promise.all([part(h.ort.js), part(h.ort.wasm)]);
   const wasm = await gunzip(wasmGz);
   const section = async (g) => {
@@ -2698,58 +2827,125 @@ async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, onEvent
     const buf = await blob.slice(h.dataStart + start, h.dataStart + end).arrayBuffer();
     return { graph: buf.slice(g.graph.off - start, end - start), packed: buf, tensors: g.tensors.map((t) => ({ ...t, off: t.off - start })), size: g.size };
   };
-  const pool = [];
-  const stopAll = () => { pool.forEach((w) => w.terminate()); for (const r of [...aiPending]) r(new Error("멈춤")); aiPending.clear(); };
+  const pool = Array.from({ length: n }, aiWorker);
+  return {
+    h, part, pool,
+    // name: "enc" 또는 "dec". drop: 더 쓰지 않을 것 (메모리를 비운다)
+    init: async (name, g, drop) => { const s = await section(g); await Promise.all(pool.map((w) => aiCall(w, { job: "init", name, drop, js, wasm, ...s }))); },
+    persist: async () => {
+      const buf = await part(h.persist), groups = Math.ceil(h.persist.n / 32);
+      return { scale: new Float32Array(buf.slice(0, groups * 4)), q: new Int8Array(buf, groups * 4, h.persist.n) };
+    },
+    close: () => pool.forEach((w) => w.terminate()),
+  };
+}
+// 본보기 글자를 일꾼들에게 나눠 읽혀 조각 주소별 특징 합계를 하나로 모은다. onPart(이번에 읽은 글자들)
+async function aiEncodeAll(pool, prep, onPart) {
+  const nw = pool.length, { items, imgs } = prep;
+  const sums = await Promise.all(pool.map((w, k) => {
+    const mine = items.map((_, i) => i).filter((i) => i % nw === k);
+    const im = new Float32Array(mine.length * AI_IMG), ad = new Int32Array(mine.length * 3);
+    mine.forEach((i, j) => { im.set(imgs[i], j * AI_IMG); aiItemAddrs(items[i]).forEach((a, p) => (ad[j * 3 + p] = a)); });
+    let mineDone = 0;
+    return aiCall(w, { job: "encode", imgs: im, addrs: ad }, [im.buffer, ad.buffer], (d) => {
+      const chars = mine.slice(mineDone, mineDone + d.n).map((i) => items[i].char);
+      mineDone += d.n;
+      if (onPart) onPart(chars);
+    });
+  }));
+  const sum = sums[0];
+  for (const s of sums.slice(1)) {
+    for (let i = 0; i < s.cs.length; i++) sum.cs[i] += s.cs[i];
+    for (let i = 0; i < s.ks.length; i++) sum.ks[i] += s.ks[i];
+    for (let a = 0; a < AI_ADDRS; a++) sum.cnt[a] += s.cnt[a];
+  }
+  return sum;
+}
+// 조각 하나의 기억: 익힌 특징의 평균 + 조각마다 붙는 고정 특징
+function aiMemAt(a, sum, pe, mem, skipMem) {
+  const n = sum.cnt[a];
+  for (let x = 0; x < AI_MS; x++) { const q = a * AI_MS + x; mem[q] = n ? sum.cs[q] / n + pe.q[q] * pe.scale[q >> 5] : 0; }
+  for (let x = 0; x < AI_KS; x++) { const q = a * AI_KS + x; skipMem[q] = n ? sum.ks[q] / n : 0; }
+}
+const aiAddrsOf = (list) => { const a = new Int32Array(list.length * 3); list.forEach((c, i) => hangulParts(c).forEach((v, p) => (a[i * 3 + p] = AI_BASE[p] + v))); return a; };
+// 글자들을 일꾼에게 나눠 그린다. t가 있으면 PNG, 없으면 회색 그림. onItem(글자, {gray | png})
+function aiDecodeRun(pool, list, t, onItem) {
+  const nw = pool.length;
+  return Promise.all(pool.map((w, k) => {
+    const mine = list.filter((_, i) => i % nw === k);
+    return mine.length ? aiCall(w, { job: "decode", addrs: aiAddrsOf(mine), t }, null, (d) => d.items.forEach((it) => onItem(mine[it.i], it))) : null;
+  }));
+}
+// 직접 쓴 글자와 획 굵기가 비슷해지는 밝기 기준
+function aiPickT(imgs, grays) {
+  const S = AI_SIZE, want = median(imgs.map((m) => boxFill((i) => m[i] < 0, S)));
+  let t = 0.5, gap = Infinity;
+  for (let s = 0; s <= 80; s++) {
+    const tt = 0.1 + s * 0.01, tb = tt * 255;
+    const cov = median(grays.map((g) => boxFill((i) => g[i] < tb, S)));
+    if (Math.abs(cov - want) < gap) { t = tt; gap = Math.abs(cov - want); }
+  }
+  return { t, want };
+}
+// 회색 그림 → 투명 바탕 PNG. color(i): 칸 i의 색 [r,g,b] (없으면 먹색)
+function aiPngOf(gray, t, color) {
+  const S = AI_SIZE, c = document.createElement("canvas"); c.width = c.height = S;
+  const ctx = c.getContext("2d"), im = ctx.createImageData(S, S);
+  for (let i = 0; i < S * S; i++) {
+    const ink = Math.min(1, Math.max(0, (t + 0.1 - gray[i] / 255) / 0.2)), rgb = color ? color(i) : null;
+    im.data[i * 4] = rgb ? rgb[0] : 22; im.data[i * 4 + 1] = rgb ? rgb[1] : 24; im.data[i * 4 + 2] = rgb ? rgb[2] : 26; im.data[i * 4 + 3] = Math.round(ink * 255);
+  }
+  ctx.putImageData(im, 0, 0);
+  return c.toDataURL("image/png");
+}
+
+// ---------- 전체 과정 ----------
+// refs: [{char, png, skip?}] 직접 쓴 한글, skip: 만들지 않을 글자
+// 결과는 onSave([{char, png}])로 조금씩 넘긴다. stopper.stop()으로 멈춘다.
+// onEvent: 화면에 과정을 보여 주려고 알리는 것
+//   {stage:"learn", chars}  본보기 글자를 읽음 · {stage:"memory", count} 조각 기억을 모음
+//   {stage:"make", char, gray | png}  글자 하나를 만듦 (gray: 굵기 기준을 정하기 전의 회색 그림)
+async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, onEvent, stopper }) {
+  const say = onStatus || (() => {}), ev = onEvent || (() => {});
+  if (!(await aiModelGet())) throw new Error("AI 모델 파일을 먼저 골라 주세요");
+
+  // 1) 본보기 글자를 모델 입력으로
+  say("본보기 글자를 준비하는 중입니다…", 0);
+  const prep = await aiPrepare(refs);
+  const plan = aiPlan(prep.items, skip);
+  let targets = plan.targets;
+  if (only) targets = targets.filter((c) => only.includes(c));
+  if (!targets.length) return { made: 0, lack: plan.lack, targets: 0 };
+
+  // 2) 일꾼 준비
+  const nw = Math.max(1, Math.min(workers || 4, targets.length));
+  let m = null;
+  const stopAll = () => { if (m) m.close(); for (const r of [...aiPending]) r(new Error("멈춤")); aiPending.clear(); };
   if (stopper) stopper.stop = () => { stopper.stopped = true; stopAll(); };
   const alive = () => !(stopper && stopper.stopped);
   try {
-    for (let i = 0; i < nw; i++) pool.push(aiWorker());
+    m = await aiOpen(nw);
     if (!alive()) throw new Error("멈춤");
-    const init = async (g) => { const s = await section(g); await Promise.all(pool.map((w) => aiCall(w, { job: "init", js, wasm, ...s }))); };
 
-    // 3) 조각별 특징 평균 (본보기 글자를 일꾼에게 나눠 맡긴다)
+    // 3) 조각별 특징 평균
     say("AI 모델을 여는 중입니다…", 0);
-    await init(h.enc);
+    await m.init("enc", m.h.enc);
     let encDone = 0;
-    const MS = 256 * 16 * 16, KS = 128 * 32 * 32;
-    const sums = await Promise.all(pool.map((w, k) => {
-      const mine = items.map((_, i) => i).filter((i) => i % nw === k);
-      const im = new Float32Array(mine.length * AI_SIZE * AI_SIZE), ad = new Int32Array(mine.length * 3);
-      mine.forEach((i, j) => { im.set(imgs[i], j * AI_SIZE * AI_SIZE); hangulParts(items[i].char).forEach((v, p) => (ad[j * 3 + p] = AI_BASE[p] + v)); });
-      let mineDone = 0;
-      return aiCall(w, { job: "encode", imgs: im, addrs: ad }, [im.buffer, ad.buffer], (d) => {
-        ev({ stage: "learn", chars: mine.slice(mineDone, mineDone + d.n).map((i) => items[i].char) });
-        mineDone += d.n; encDone += d.n;
-        say(`내 글씨에서 조각 모양을 익히는 중입니다… ${encDone}/${items.length}자`, 0);
-      });
-    }));
-    const persist = await part(h.persist);
-    const pGroups = Math.ceil(h.persist.n / 32), pScale = new Float32Array(persist.slice(0, pGroups * 4)), pQ = new Int8Array(persist, pGroups * 4, h.persist.n);
-    const mem = new Float32Array(AI_ADDRS * MS), skipMem = new Float32Array(AI_ADDRS * KS);
+    const sum = await aiEncodeAll(m.pool, prep, (chars) => {
+      ev({ stage: "learn", chars });
+      encDone += chars.length;
+      say(`내 글씨에서 조각 모양을 익히는 중입니다… ${encDone}/${prep.items.length}자`, 0);
+    });
+    const pe = await m.persist();
+    const mem = new Float32Array(AI_ADDRS * AI_MS), skipMem = new Float32Array(AI_ADDRS * AI_KS);
     let learned = 0; // 익힌 조각 수 (초성·중성·종성 자리 68개 중)
-    for (let a = 0; a < AI_ADDRS; a++) {
-      let n = 0;
-      for (const s of sums) n += s.cnt[a];
-      if (!n) continue;
-      learned++;
-      for (let x = 0; x < MS; x++) {
-        let v = 0;
-        for (const s of sums) v += s.cs[a * MS + x];
-        const q = a * MS + x;
-        mem[q] = v / n + pQ[q] * pScale[q >> 5];
-      }
-      for (let x = 0; x < KS; x++) {
-        let v = 0;
-        for (const s of sums) v += s.ks[a * KS + x];
-        skipMem[a * KS + x] = v / n;
-      }
-    }
+    for (let a = 0; a < AI_ADDRS; a++) if (sum.cnt[a]) { learned++; aiMemAt(a, sum, pe, mem, skipMem); }
 
     // 4) 글자 만들기
     ev({ stage: "memory", count: learned });
     say("글자를 만들 준비를 하는 중입니다…", 0);
-    await init(h.dec);
-    await Promise.all(pool.map((w) => aiCall(w, { job: "memory", mem, skip: skipMem })));
+    await m.init("dec", m.h.dec, ["enc"]);
+    await Promise.all(m.pool.map((w) => aiCall(w, { job: "memory", mem, skip: skipMem })));
     const t0 = performance.now();
     let made = 0;
     const total = targets.length;
@@ -2757,46 +2953,20 @@ async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, onEvent
       const sec = (performance.now() - t0) / 1000, left = made ? Math.round(sec / made * (total - made)) : 0;
       say(`글자를 만드는 중입니다… ${made.toLocaleString("ko-KR")}/${total.toLocaleString("ko-KR")}자${made > 20 ? ` · 약 ${left >= 90 ? Math.round(left / 60) + "분" : left + "초"} 남음` : ""}`, made / total);
     };
-    const addrsOf = (list) => { const a = new Int32Array(list.length * 3); list.forEach((c, i) => hangulParts(c).forEach((v, p) => (a[i * 3 + p] = AI_BASE[p] + v))); return a; };
-    const run = (list, t, onItem) => Promise.all(pool.map((w, k) => {
-      const mine = list.filter((_, i) => i % nw === k);
-      return mine.length ? aiCall(w, { job: "decode", addrs: addrsOf(mine), t }, null, (d) => d.items.forEach((it) => onItem(mine[it.i], it))) : null;
-    }));
 
     // 4-1) 고르게 뽑은 600자를 먼저 만들어 획 굵기 기준을 정한다
     const step = Math.max(1, Math.floor(total / 600));
     const sample = targets.filter((_, i) => i % step === 0).slice(0, 600);
     const grays = new Map();
-    await run(sample, null, (c, it) => { grays.set(c, it.gray); made++; progress(); ev({ stage: "make", char: c, gray: it.gray }); });
-    const S = AI_SIZE;
-    const want = median(imgs.map((m) => boxFill((i) => m[i] < 0, S)));
-    let best = 0.5, gap = Infinity;
-    const gl = [...grays.values()];
-    for (let s = 0; s <= 80; s++) {
-      const t = 0.1 + s * 0.01, tb = t * 255;
-      const cov = median(gl.map((g) => boxFill((i) => g[i] < tb, S)));
-      if (Math.abs(cov - want) < gap) { best = t; gap = Math.abs(cov - want); }
-    }
-    const t = best;
-    const pngOf = (gray) => {
-      const c = document.createElement("canvas"); c.width = c.height = S;
-      const ctx = c.getContext("2d"), im = ctx.createImageData(S, S);
-      for (let i = 0; i < S * S; i++) {
-        const ink = Math.min(1, Math.max(0, (t + 0.1 - gray[i] / 255) / 0.2));
-        im.data[i * 4] = 22; im.data[i * 4 + 1] = 24; im.data[i * 4 + 2] = 26; im.data[i * 4 + 3] = Math.round(ink * 255);
-      }
-      ctx.putImageData(im, 0, 0);
-      return c.toDataURL("image/png");
-    };
-    let buf = [...grays].map(([char, g]) => ({ char, png: pngOf(g) }));
-    await onSave(buf);
-    buf = [];
+    await aiDecodeRun(m.pool, sample, null, (c, it) => { grays.set(c, it.gray); made++; progress(); ev({ stage: "make", char: c, gray: it.gray }); });
+    const { t, want } = aiPickT(prep.imgs, [...grays.values()]);
+    await onSave([...grays].map(([char, g]) => ({ char, png: aiPngOf(g, t) })));
 
     // 4-2) 나머지를 만들며 조금씩 저장한다 (멈춰도 만든 만큼은 남는다)
     const sampled = new Set(sample);
-    let saving = Promise.resolve(), saved = sample.length;
+    let buf = [], saving = Promise.resolve(), saved = sample.length;
     const flush = () => { const b = buf; buf = []; saved += b.length; saving = saving.then(() => onSave(b)); };
-    await run(targets.filter((c) => !sampled.has(c)), t, (c, it) => {
+    await aiDecodeRun(m.pool, targets.filter((c) => !sampled.has(c)), t, (c, it) => {
       buf.push({ char: c, png: it.png });
       ev({ stage: "make", char: c, png: it.png });
       made++;
@@ -2812,6 +2982,88 @@ async function aiGenerate({ refs, skip, only, workers, onStatus, onSave, onEvent
   } finally {
     stopAll();
   }
+}
+
+// ---------- 조각 보기 (5단계 'AI가 배운 글자 조각') ----------
+// 본보기 글자로 조각 기억을 만들어 두고, 필요한 글자만 그려 본다.
+// 본보기 하나를 어떤 조각에서 빼거나 넣으면 그 본보기만 다시 읽어 그 조각의 기억만 고친다 (전체를 다시 읽지 않는다).
+async function aiPieceSession({ refs, workers, onStatus }) {
+  const say = onStatus || (() => {});
+  say("본보기 글자를 준비하는 중입니다…", 0);
+  const prep = await aiPrepare(refs);
+  const m = await aiOpen(Math.max(1, Math.min(workers || 2, 4)));
+  let sum, pe;
+  const mem = new Float32Array(AI_ADDRS * AI_MS), skipMem = new Float32Array(AI_ADDRS * AI_KS);
+  try {
+    say("AI 모델을 여는 중입니다…", 0);
+    await m.init("enc", m.h.enc);
+    let done = 0;
+    sum = await aiEncodeAll(m.pool, prep, (chars) => { done += chars.length; say(`내 글씨에서 조각 모양을 익히는 중입니다… ${done}/${prep.items.length}자`, (done / prep.items.length) * 0.5); });
+    pe = await m.persist();
+    for (let a = 0; a < AI_ADDRS; a++) aiMemAt(a, sum, pe, mem, skipMem);
+    say("조각을 그릴 준비를 하는 중입니다…", 0.5);
+    await m.init("dec", m.h.dec); // enc도 남겨 둔다 (본보기를 빼고 넣을 때 다시 읽는다)
+    await Promise.all(m.pool.map((w) => aiCall(w, { job: "memory", mem, skip: skipMem })));
+  } catch (e) { m.close(); throw e; }
+
+  // 일꾼에게 맡기는 일은 하나씩 차례로 (일꾼 하나가 두 일을 함께 받지 않게)
+  let chain = Promise.resolve(), closed = false;
+  const queue = (fn) => (chain = chain.then(fn, fn));
+  const feats = new Map(); // 본보기 번호 → 조각 특징 (한 번 읽은 것은 기억)
+  const featOf = async (i) => {
+    if (!feats.has(i)) feats.set(i, await aiCall(m.pool[0], { job: "encodeEach", imgs: prep.imgs[i].slice() }));
+    return feats.get(i);
+  };
+  // 본보기 i의 자리 p 특징을 합계에 더하거나(sign 1) 뺀다(-1). 바뀐 조각 주소를 돌려준다
+  const apply = (i, p, sign, f) => {
+    const a = AI_BASE[p] + hangulParts(prep.items[i].char)[p];
+    const cs = f.comp.subarray(p * AI_MS, (p + 1) * AI_MS), ks = f.skip.subarray(p * AI_KS, (p + 1) * AI_KS);
+    for (let x = 0; x < AI_MS; x++) sum.cs[a * AI_MS + x] += sign * cs[x];
+    for (let x = 0; x < AI_KS; x++) sum.ks[a * AI_KS + x] += sign * ks[x];
+    sum.cnt[a] += sign;
+    return a;
+  };
+  const push = async (a) => {
+    aiMemAt(a, sum, pe, mem, skipMem);
+    await Promise.all(m.pool.map((w) => aiCall(w, { job: "memSet", a, m: mem.slice(a * AI_MS, (a + 1) * AI_MS), s: skipMem.slice(a * AI_KS, (a + 1) * AI_KS) })));
+  };
+  return {
+    items: prep.items,
+    // 조각 주소 a를 익히는 데 쓰는 본보기 수
+    count: (a) => sum.cnt[a],
+    // 조각 주소 a가 들어 있는 본보기 (뺀 것도 함께): [본보기 번호]
+    sources(a) { const [p, v] = aiSlot(a); return prep.items.map((_, i) => i).filter((i) => hangulParts(prep.items[i].char)[p] === v); },
+    pickT: (grays) => aiPickT(prep.imgs, grays).t,
+    // 글자들을 그린다 → Map(글자 → 회색 그림). t를 주면 PNG
+    draw: (chars, t) => queue(async () => {
+      if (closed) throw new Error("닫힘");
+      const out = new Map();
+      await aiDecodeRun(m.pool, chars, t == null ? null : t, (c, it) => out.set(c, t == null ? it.gray : it.png));
+      return out;
+    }),
+    // 본보기 i를 자리 p의 조각을 익힐 때 쓸지(use) 뺄지
+    setUse: (i, p, use) => queue(async () => {
+      const it = prep.items[i];
+      if (it.skip.has(p) !== use) return;
+      const a = apply(i, p, use ? 1 : -1, await featOf(i));
+      if (use) it.skip.delete(p); else it.skip.add(p);
+      await push(a);
+    }),
+    // 본보기 i의 그림이 바뀌었을 때 (고치기 창에서 고침)
+    replace: (i, png) => queue(async () => {
+      const it = prep.items[i], old = await featOf(i);
+      const al = await glyphAlpha(png), box = aiInkBox(al.a, al.s);
+      if (!box) return;
+      Object.assign(it, { al, box });
+      it.ref = { ...it.ref, png };
+      prep.imgs[i] = toModelImage(al, box, prep.canvas);
+      feats.delete(i);
+      const f = await featOf(i), touched = [];
+      for (let p = 0; p < 3; p++) if (!it.skip.has(p)) { apply(i, p, -1, old); touched.push(apply(i, p, 1, f)); }
+      for (const a of touched) await push(a);
+    }),
+    close() { closed = true; m.close(); for (const r of [...aiPending]) r(new Error("닫힘")); aiPending.clear(); },
+  };
 }
 
 </script>
@@ -3027,6 +3279,14 @@ function eraseIssuePixels(alpha, px) {
 
 </script>
 <script>
+// 자주 쓰는 한글 글자 순위 (많이 쓰는 것부터 1000자). ai/make_frequent.py가 만든다.
+// 출처: wordfreq 한국어 단어 빈도 (Robyn Speer, https://github.com/rspeer/wordfreq), CC BY-SA 4.0
+// 이 순위 목록도 CC BY-SA 4.0을 따른다. 앞에서 N자가 일상 글에서 차지하는 비율: 100자 66.8%, 200자 82.1%, 300자 89.5%, 400자 93.6%, 500자 96.0%, 600자 97.4%, 700자 98.4%, 800자 99.0%, 900자 99.4%, 1000자 99.6%
+"use strict";
+const FREQUENT = "이다는에하고가을지의로서은아한어도기사니있를나해리시그요인들자일게대라으스수만보제면정주전부여거과장했상안마구었데오야내원우신적것성국되세위와무할동생소트드모미진문중말화공까러비습간없분조저입개터유계치월같경회선년때연실바음관용더명학네영교당작좋방려않합래발건된단재며각운금람행남물알차등통번르던두타후프겠체크랑식히너산역버임호포예결반잘님함심속업본레파직디감처런카못노았군받배매출양표피살든현많른법달난집민설였최형또불력키천걸강날울테싶청루종언약애코점워토추준께질외근태올참격렇름친초늘권온린따록목복새료편능열판별맞변메머티항필왜술누절확느특먹줄평씨럼브길급란돌박증송손뭐죽독죠좀즈론활막찾존곳될순환페품투얼향냐석봐및잡병광왔혼담져엔족볼짜글령책플녀완승축베육립총갈망쪽색백악북접앞긴커험끝쓰빠블류범침됐검힘응림김황희눈엄냥벌련창억움패겨클졌충뒤채릴케째셨왕첫견놓규협츠취렸끼션슨답럽뉴삼퍼폭획락써착찰큰돼팀잠밀닌돈량극봤쳐택랜뿐밤귀몇몰넘먼떤십놀쟁둘탄났줘떻허셔죄밖철얘쿠떠램캐갖굴갔탈듯혹뜻높몸잖슬센곡널켜링싸빨싫측릭웃갑홍농틀떨골쉬넷념득탁맛혀팔찬홈꺼깨녕꾸례휴효벽듣폰풀얻찮징엘뭔찍논짓괜익텐믿암욕읽큼맨꿈즐꼭웨쇼넣벤붙콘봉풍숨팅숙솔층앨염델궁컴멋슈액척괴압맡밝겁률템폐곤앙빈덕됩율뮤싱딸잔렌옷뛰겼끌빌헤콜텔삶빛컬퇴흥랐헌냈쳤객칠혁훈엇좌롭씀컨즘즉멀씩맥턴늦꽃롯낮칭웠룹팬젠낸쉽털놈혈픽럴킹벨닥킨쁜딱핵낌빼걱균똑웹줬촬짐킬흔퓨몬쁘앉칼곧쓸홀땅샤뷰캠쯤칙앤므픈섹끔잊졸옥짝랍푸닐튼혜랙밥딩낼략녹옆녁즌핑흐폴랬벗깐탕맘잃쩌섬뭘뜨탑춘슴멤탐깊튜꼬켰밌윤묻켓촌휘렉콩쥐됨끄셀겸틴섭렴슷섯촉찌뇌납혔핀닉껴럭넌릿롤욱닝낙뷔쓴컵셋짧톤랄춰렵떡잭춤쇄둥빅윈젊힌젝옛멘큐흘멍밍맹잇닙땐렀앱봄흡쌍값겪칸맙셜듀묘빙씬끊펜융뢰옮틱밴갤겐둔흑깔랫둑밑텍헬왼낫첨냄뀌샘댄뻔멸덜챙엉닫잉삭힐몽롱굉젤냉넓썼꽤숲걷덩떼톡훨샵엑뽑훌봅웅쿄꾼랭뿌딜옵셈튀쏘혐멜룸팩팝낳딘챔싼빵믹봇묵핸붕폼덴콤멈깜앗덤륭쌓끈펴켄꼴윌샌쩔엽딴엠븐쾌돕랩숫놔륙헨덮깝룩캔듬렬탓꿔굳닷곱펼쿨낭롬읍뒷톱뻐맺뱅줌끗괄묶흰뇨걔캘컷퀴얀짱꿀곁댓띠뱀눌옹픔렛룰룬톰껏쫓닮쟤닭닿똥젖햇릎넥셉틸뚫낄빗쌀꼈잎윙숭릉쏟멕캡벼쇠씻눔첩릇탠붉닛눠엿섰핫띄흠뤄겹꼽곰룡놨탱잤뚜깃윗섞굿밟삽돔늑좁옳긍햄툰닦틈벅듭낯펀녔낀갱둠뼈뚱흉앵좆꽉빚셰곽왠헛샀쥬웬펙펠넬퀘칩팡퀸릅톨땀갓렘킷";
+
+</script>
+<script>
 // 화면과 저장 (2~4단계). 자르기 계산은 cut.js, 글꼴 만들기는 font.js에 있다.
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -3132,7 +3392,7 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^=
 const pngOrNull = (v) => (typeof v === "string" && v.startsWith("data:image/png") ? v : null);
 function buildBackup() {
   const glyphs = [];
-  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}), ...(g.centered ? { centered: true } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}) });
+  for (const [ch, list] of col.byChar) for (const g of list) glyphs.push({ char: ch, png: g.png, page: g.page, addedAt: g.addedAt, picked: col.picks.get(ch) === g.id, ...(g.orig ? { orig: g.orig } : {}), ...(g.centered ? { centered: true } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}), ...(g.aiSkip ? { aiSkip: g.aiSkip } : {}) });
   for (const [ch, g] of col.ai) glyphs.push({ char: ch, png: g.png, page: 0, addedAt: g.addedAt, picked: true, ai: true, ...(g.orig ? { orig: g.orig } : {}), ...(g.reviewed ? { reviewed: g.reviewed } : {}) });
   return { format: BACKUP_FORMAT, version: 1, createdAt: new Date().toISOString(), totalChars: CHARS.length, glyphs };
 }
@@ -3200,7 +3460,8 @@ async function loadBackup(file) {
     await tx(["glyphs", "picks"], "readwrite", (g, p) => {
       for (const it of fresh) {
         const orig = pngOrNull(it.orig);
-        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig, centered: it.centered === true } : {}), ...(typeof it.reviewed === "string" ? { reviewed: it.reviewed } : {}) });
+        const skip = Array.isArray(it.aiSkip) ? it.aiSkip.filter((p) => p === 0 || p === 1 || p === 2) : [];
+        const r = g.add({ char: it.char, png: it.png, page: it.page, addedAt: it.addedAt || Date.now(), ...(orig ? { orig, centered: it.centered === true } : {}), ...(typeof it.reviewed === "string" ? { reviewed: it.reviewed } : {}), ...(skip.length ? { aiSkip: skip } : {}) });
         r.onsuccess = () => {
           ids.push(r.result);
           // 후보가 하나뿐이면 그것을, 여럿이면 백업에서 고른 것만 쓴다 (안 고른 글자는 계속 '고를 글자')
@@ -3235,7 +3496,8 @@ async function resetAll() {
   }
   b.disabled = true;
   await tx(["glyphs", "picks"], "readwrite", (g, p) => { g.clear(); p.clear(); });
-  for (const k of ["aiReviewDone", "fontSaved", "rewrite", "lastBackup"]) { try { localStorage.removeItem(k); } catch {} }
+  pcClose();
+  for (const k of ["aiReviewDone", "fontSaved", "rewrite", "lastBackup", "aiT", "avSeen", "avDone"]) { try { localStorage.removeItem(k); } catch {} }
   rv.found = null;
   await loadCollection();
   renderAll();
@@ -3865,6 +4127,7 @@ async function downloadFont() {
   const msg = $("pv-dl-msg"), say = (t, k) => { msg.textContent = t; msg.dataset.kind = k || ""; };
   const { list, aiChars } = fontSources(null);
   if (!list.length) return say("아직 모인 글자가 없어서 글꼴을 만들 수 없습니다.", "error");
+  if (fqBlocking()) { renderMust(); return say(`자주 쓰는 AI 글자 ${fqInfo().left.length}자를 아직 확인하지 않았습니다. 5단계 '자주 쓰는 글자 확인'을 마치면 저장할 수 있어요.`, "error"); }
   $("pv-download").disabled = true;
   try {
     const set = await placeMany(list, (i, n) => { if (n > 50) say(`글꼴을 만드는 중입니다… ${i}/${n}자`); });
@@ -3882,7 +4145,7 @@ async function downloadFont() {
     if (code === "declined") say("저장을 취소했습니다.");
     else if (code === "rate_limited") say("이미 저장 확인 창이 열려 있습니다. 그 창에서 먼저 골라 주세요.");
     else say("이 화면에서는 파일을 저장할 수 없습니다. 컴퓨터 브라우저에서 index.html 파일을 열어 받아 주세요.", "error");
-  } finally { $("pv-download").disabled = false; }
+  } finally { $("pv-download").disabled = false; renderMust(); }
 }
 async function clearAI(btn) {
   if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "정말 지울까요? 한 번 더 누르기"; return; }
@@ -4084,6 +4347,494 @@ $("rv-hand").addEventListener("click", async () => {
 });
 // 검수 창 단축키
 
+// ================= 5단계 ①: AI가 배운 글자 조각 =================
+// 조각(초성 19·중성 21·받침 27)마다 그 조각이 들어간 글자를 AI로 그려, 조각 부분만 주황색으로 보여 준다.
+// 조각 부분은 같은 글자에서 그 조각만 다른 것으로 바꿔 그린 그림과 달라지는 곳으로 찾는다.
+// 조각을 누르면 그 조각을 익힌 내 글씨(본보기)가 나오고, 이상한 것을 빼거나 고치면 바로 다시 그린다.
+// 뺀 것은 글자 기록에 aiSkip(뺀 자리 번호)으로 남아, 다음에 AI 글자를 만들 때도 빠진다.
+const pc = { s: null, busy: false, t: null, sel: null, stop: false, tiles: new Map(), changed: new Set() };
+const PC_COLOR = [224, 98, 42];
+const pcSyl = (c, j, o) => String.fromCharCode(AI_FIRST + (c * 21 + j) * 28 + o);
+const pcName = (a) => { const [p, v] = aiSlot(a); return AI_PART_NAMES[p][v]; };
+const pcLearned = (p, v) => pc.s && pc.s.count(AI_BASE[p] + v) > 0;
+// 자리 p에서 익힌 조각 가운데 바라는 순서대로 하나 (없으면 아무거나)
+function pcPrefer(p, wish) {
+  for (const v of wish) if (pcLearned(p, v)) return v;
+  for (let v = p === 2 ? 1 : 0; v < AI_N[p]; v++) if (pcLearned(p, v)) return v;
+  return -1;
+}
+const VOWEL_KIND = (v) => ("ㅏㅐㅑㅒㅓㅔㅕㅖㅣ".includes(AI_JUNG[v]) ? 0 : "ㅗㅛㅜㅠㅡ".includes(AI_JUNG[v]) ? 1 : 2);
+// 조각 a가 들어간 글자 [초성, 중성, 받침]: 대표 하나 또는 보기 여러 개
+function pcSamples(a, many) {
+  const [p, v] = aiSlot(a);
+  // 초성 조각: [중성, 받침] 가·고·건·굴 / 중성 조각: [초성, 받침] 아·가·반·살 / 받침 조각: [초성, 중성] 아·머·보·수
+  const wishes = p === 0 ? [[0, 0], [8, 0], [4, 4], [13, 8]] : p === 1 ? [[11, 0], [0, 0], [7, 4], [9, 8]] : [[11, 0], [6, 4], [7, 8], [9, 13]];
+  const out = [];
+  for (const w of many ? wishes : wishes.slice(0, 1)) {
+    const parts = p === 0 ? [v, pcPrefer(1, [w[0]]), w[1] && pcLearned(2, w[1]) ? w[1] : 0]
+      : p === 1 ? [pcPrefer(0, [w[0]]), v, w[1] && pcLearned(2, w[1]) ? w[1] : 0]
+      : [pcPrefer(0, [w[0]]), pcPrefer(1, [w[1]]), v];
+    if (parts.every((x) => x >= 0)) { const c = pcSyl(...parts); if (!out.some((o) => o.c === c)) out.push({ c, parts }); }
+  }
+  return out;
+}
+// 조각만 다른 것으로 바꾼 글자 3개 (같은 짜임새끼리: 받침은 다른 받침, 모음은 같은 모양 갈래에서 모양이 다른 것부터)
+const PC_ALT = [[11, 0, 6, 9, 2, 18], null, [21, 4, 16, 19, 1, 8]];
+const PC_ALT_VOWEL = [[4, 0, 20, 6, 2, 1, 5], [8, 13, 18, 12, 17], [9, 14, 19, 11, 16, 10, 15]];
+function pcAlts(parts, p) {
+  const v = parts[p], order = p === 1 ? PC_ALT_VOWEL[VOWEL_KIND(v)] : PC_ALT[p], out = [];
+  for (const x of order) {
+    if (x === v || !pcLearned(p, x)) continue;
+    const q = [...parts]; q[p] = x; out.push(pcSyl(...q));
+    if (out.length === 3) break;
+  }
+  return out;
+}
+// 정사각형 이웃(반지름 r) 안에 하나라도 있으면 1
+function pcDilate(m, r) {
+  const S = AI_SIZE, h = new Uint8Array(S * S), out = new Uint8Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let v = 0;
+    for (let k = Math.max(0, x - r); k <= Math.min(S - 1, x + r) && !v; k++) v = m[y * S + k];
+    h[y * S + x] = v;
+  }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let v = 0;
+    for (let k = Math.max(0, y - r); k <= Math.min(S - 1, y + r) && !v; k++) v = h[k * S + x];
+    out[y * S + x] = v;
+  }
+  return out;
+}
+// 조각이 놓일 수 있는 대략의 자리 (글자 잉크 상자 안 0~1 비율). 한글 짜임: 모음 모양(세로·가로·섞임)과 받침 여부에 따라
+// 자리마다 넉넉하게 잡아, 찾은 조각이 다른 조각 자리로 번지지 않게 막는 데만 쓴다.
+function pcZone(parts, p, x, y) {
+  const k = VOWEL_KIND(parts[1]), jong = parts[2] > 0;
+  if (p === 2) return y > (k === 0 ? 0.5 : 0.55);
+  if (k === 0) return p === 0 ? x < 0.62 && (!jong || y < 0.68) : x > 0.38 && (!jong || y < 0.72);
+  if (k === 1) return p === 0 ? y < (jong ? 0.48 : 0.6) : y > (jong ? 0.28 : 0.38) && (!jong || y < 0.78);
+  return p === 0 ? x < 0.72 && y < (jong ? 0.48 : 0.62) : (x > 0.5 || y > (jong ? 0.3 : 0.4)) && (!jong || y < 0.75);
+}
+// 조각 자리 찾기. 조각 하나만 바꿔도 AI는 글자 전체를 조금씩 다르게 그리므로, 몇 칸 움직인 정도의 차이는 보지 않는다.
+//  1) 씨앗: 조각만 바꾼 글자(alts)의 획 근처에 없는 이 글자의 획, 그리고 alts에만 있는 획에 붙은 이 글자의 획
+//     (ㅣ처럼 다른 조각(ㅏ)에 포함되는 모양도 찾으려고)
+//  2) 씨앗에서 이 글자의 획을 따라 넓힌다. 모두 그 조각이 놓일 수 있는 자리(pcZone) 안에서만
+function pcMask(g, alts, t, parts, p) {
+  const S = AI_SIZE, N = S * S, tb = t * 255, ink = new Uint8Array(N), seed = new Uint8Array(N), zone = new Uint8Array(N);
+  let x0 = S, y0 = S, x1 = -1, y1 = -1;
+  for (let i = 0; i < N; i++) if ((ink[i] = g[i] < tb ? 1 : 0)) { const x = i % S, y = (i - x) / S; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return zone;
+  for (let i = 0; i < N; i++) { const x = i % S, y = (i - x) / S; zone[i] = pcZone(parts, p, (x - x0) / Math.max(1, x1 - x0), (y - y0) / Math.max(1, y1 - y0)) ? 1 : 0; }
+  const nearInk = pcDilate(ink, 3);
+  for (const h of alts) {
+    const o = new Uint8Array(N);
+    for (let i = 0; i < N; i++) o[i] = h[i] < tb ? 1 : 0;
+    const nearAlt = pcDilate(o, 3), only = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { if (ink[i] && !nearAlt[i]) seed[i] = 1; if (o[i] && !nearInk[i]) only[i] = 1; }
+    const touch = pcDilate(pcDenoise(only), 3);
+    for (let i = 0; i < N; i++) if (ink[i] && touch[i]) seed[i] = 1;
+  }
+  for (let i = 0; i < N; i++) seed[i] &= zone[i];
+  let m = pcDenoise(seed);
+  for (let k = 0; k < 24; k++) { const d = pcDilate(m, 1); for (let i = 0; i < N; i++) d[i] &= ink[i] & zone[i]; m = d; }
+  const out = pcDilate(m, 1);
+  for (let i = 0; i < N; i++) out[i] &= zone[i] | m[i];
+  return out;
+}
+// 이웃이 거의 없는 외톨이 칸은 버린다
+function pcDenoise(c) {
+  const S = AI_SIZE, out = new Uint8Array(S * S);
+  for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+    const i = y * S + x;
+    if (!c[i]) continue;
+    let n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) n += c[i + dy * S + dx];
+    if (n >= 4) out[i] = 1;
+  }
+  return out;
+}
+// 조각 a가 들어간 글자들을 그려 조각 부분을 칠한 PNG로: [{c, png}]
+async function pcPaint(list, a) {
+  const [p] = aiSlot(a), need = new Set();
+  for (const it of list) { need.add(it.c); it.alts = pcAlts(it.parts, p); it.alts.forEach((x) => need.add(x)); }
+  const g = await pc.s.draw([...need]);
+  return list.map((it) => {
+    const mask = it.alts.length ? pcMask(g.get(it.c), it.alts.map((x) => g.get(x)), pc.t, it.parts, p) : null;
+    return { c: it.c, png: aiPngOf(g.get(it.c), pc.t, (i) => (mask && mask[i] ? PC_COLOR : null)) };
+  });
+}
+const pcMsg = (t) => { $("pc-msg").textContent = t; };
+function pcClose() {
+  if (pc.s) { pc.s.close(); pc.s = null; }
+  pc.busy = false; pc.sel = null; pc.tiles.clear();
+  $("pc-grid").hidden = true; $("pc-detail").hidden = true; $("pc-track").hidden = true; $("pc-stop").hidden = true;
+  renderPieces();
+}
+function renderPieces() {
+  const can = !!col.byChar.size;
+  $("pc-open").disabled = pc.busy || !can || !!aiRun.stopper;
+  $("pc-open").lastChild.textContent = pc.s ? "조각 다시 보기" : "조각 보기";
+  $("pc-remake").hidden = !pc.s || !pc.changed.size || !col.ai.size || pc.busy;
+  if (!pc.s && !pc.busy) pcMsg(can ? "조각을 그리려면 AI 모델이 필요합니다. 처음 그릴 때 1~2분쯤 걸립니다." : "직접 쓴 한글이 아직 없습니다.");
+}
+async function pcStart() {
+  if (pc.busy) return;
+  if (!(await aiModelGet().catch(() => null))) { pcMsg("AI 모델 파일이 없습니다. 4단계 'AI로 채우기'에서 모델 파일을 먼저 골라 주세요."); return; }
+  if (pc.s) { pc.s.close(); pc.s = null; }
+  Object.assign(pc, { busy: true, stop: false, sel: null });
+  pc.tiles.clear();
+  $("pc-detail").hidden = true; $("pc-grid").hidden = true;
+  $("pc-track").hidden = false; $("pc-stop").hidden = false; renderPieces();
+  const bar = (f) => { $("pc-bar").style.width = Math.round(f * 100) + "%"; };
+  try {
+    const refs = await aiTrainRefs();
+    pc.s = await aiPieceSession({ refs, workers: window.AI_WORKERS || aiWorkers(), onStatus: (t, f) => { pcMsg(t); bar(f); } });
+    if (pc.stop) throw new Error("멈춤");
+    // 조각마다 대표 글자 하나
+    const all = [];
+    for (let a = 0; a < AI_ADDRS; a++) if (a !== AI_BASE[2] && pc.s.count(a)) all.push(a);
+    const reps = new Map(all.map((a) => [a, pcSamples(a, false)[0]]));
+    // 굵기 기준: 마지막으로 AI 글자를 만들 때 쓴 것 (없으면 대표 글자로 정한다)
+    let t = null;
+    try { t = parseFloat(localStorage.getItem("aiT")); } catch {}
+    if (!(t > 0)) t = pc.s.pickT([...(await pc.s.draw([...new Set([...reps.values()].filter(Boolean).map((r) => r.c))])).values()]);
+    pc.t = t;
+    buildPieceGrid();
+    for (let k = 0; k < all.length; k += 6) {
+      if (pc.stop || !pc.s) throw new Error("멈춤");
+      const chunk = all.slice(k, k + 6);
+      for (const a of chunk) { const r = reps.get(a); if (r) { const [out] = await pcPaint([r], a); pcTileImg(a, out); } }
+      bar(0.5 + (0.5 * (k + chunk.length)) / all.length);
+      pcMsg(`조각을 그리는 중입니다… ${Math.min(k + chunk.length, all.length)}/${all.length}`);
+    }
+    const few = all.filter((a) => pc.s.count(a) === 1).length;
+    pcMsg(`AI가 익힌 조각 ${all.length}개입니다.${few ? ` 노란 글씨 조각 ${few}개는 본보기가 하나뿐이라, 그 글씨가 이상하면 조각도 이상해집니다.` : ""} 이상해 보이는 조각을 눌러 보세요.`);
+    document.body.dataset.pcReady = "1";
+  } catch (e) {
+    if (pc.stop) { pcMsg("멈췄습니다."); if (pc.s) { pc.s.close(); pc.s = null; } $("pc-grid").hidden = true; }
+    else pcMsg(`조각을 그리지 못했습니다: ${e.message}. 컴퓨터의 크롬이나 엣지에서 다시 해 보세요.`);
+  } finally {
+    pc.busy = false; $("pc-track").hidden = true; $("pc-stop").hidden = true; renderPieces();
+  }
+}
+function buildPieceGrid() {
+  const box = $("pc-grid");
+  box.replaceChildren();
+  for (let p = 0; p < 3; p++) {
+    const row = document.createElement("div"); row.className = "pc-row";
+    const t = document.createElement("p"); t.className = "label"; t.textContent = AI_PART_TITLES[p]; row.append(t);
+    const tiles = document.createElement("div"); tiles.className = "pc-tiles";
+    for (let v = p === 2 ? 1 : 0; v < AI_N[p]; v++) {
+      const a = AI_BASE[p] + v, n = pc.s.count(a), b = document.createElement("button");
+      b.type = "button"; b.className = "pc-tile"; b.dataset.addr = a; b.setAttribute("aria-pressed", "false");
+      const im = new Image(); im.alt = "";
+      const nm = document.createElement("b"); nm.textContent = pcName(a);
+      const sm = document.createElement("small");
+      b.append(im, nm, sm);
+      if (!n) { b.disabled = true; sm.textContent = "본보기 없음"; im.hidden = true; }
+      else b.addEventListener("click", () => pcOpenPiece(a));
+      tiles.append(b); pc.tiles.set(a, b);
+      pcTileMeta(a);
+    }
+    row.append(tiles); box.append(row);
+  }
+  box.hidden = false;
+}
+function pcTileMeta(a) {
+  const b = pc.tiles.get(a);
+  if (!b || !pc.s) return;
+  const n = pc.s.count(a), off = pc.s.sources(a).length - n;
+  if (!n) return;
+  b.dataset.few = n === 1 ? "1" : "";
+  b.dataset.changed = pc.changed.has(a) ? "1" : "";
+  b.querySelector("small").textContent = `본보기 ${n}개${off ? ` · 뺌 ${off}` : ""}`;
+  b.setAttribute("aria-label", `${pcName(a)} (${AI_PART_TITLES[aiSlot(a)[0]]}) 조각, 본보기 ${n}개`);
+}
+function pcTileImg(a, out) { const b = pc.tiles.get(a); if (b) { const im = b.querySelector("img"); im.src = out.png; im.alt = out.c; } }
+// 조각 하나 자세히: 보기 글자와 본보기
+async function pcOpenPiece(a) {
+  if (!pc.s) return;
+  pc.sel = a;
+  for (const [k, b] of pc.tiles) b.setAttribute("aria-pressed", String(k === a));
+  const [p] = aiSlot(a);
+  $("pc-d-title").textContent = `'${pcName(a)}' ${AI_PART_TITLES[p]} 조각`;
+  $("pc-detail").hidden = false;
+  pcRenderSources(a);
+  await pcRenderExamples(a);
+  $("pc-detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+async function pcRenderExamples(a) {
+  const box = $("pc-d-ex");
+  box.setAttribute("aria-busy", "true");
+  const out = await pcPaint(pcSamples(a, true), a);
+  if (pc.sel !== a) return;
+  box.replaceChildren(...out.map((o) => {
+    const f = document.createElement("figure"), im = new Image(), c = document.createElement("figcaption");
+    im.src = o.png; im.alt = o.c; c.textContent = o.c + (col.byChar.has(o.c) ? " (직접 쓴 글자 있음)" : "");
+    f.append(im, c); return f;
+  }));
+  box.removeAttribute("aria-busy");
+  if (out[0]) pcTileImg(a, out[0]);
+  document.body.dataset.pcShown = String(a);
+}
+// 본보기 i의 글자 기록 (후보 목록에서 id로 찾는다)
+const pcGlyph = (it) => (col.byChar.get(it.char) || []).find((g) => g.id === it.ref.id) || null;
+function pcRenderSources(a) {
+  const [p] = aiSlot(a), idx = pc.s.sources(a), n = pc.s.count(a);
+  $("pc-d-src-title").textContent = `이 조각을 익힌 내 글씨 (${n}개${idx.length > n ? `, 뺀 것 ${idx.length - n}개` : ""})`;
+  $("pc-d-src").replaceChildren(...idx.map((i) => {
+    const it = pc.s.items[i], used = !it.skip.has(p), g = pcGlyph(it);
+    const card = document.createElement("div"); card.className = "pc-card"; card.dataset.used = used ? "1" : "0";
+    const im = new Image(); im.src = it.ref.png; im.alt = `${it.char} 본보기`;
+    const sm = document.createElement("small");
+    const picked = g && pickedGlyph(it.char) === g;
+    sm.textContent = `${it.char} · ${picked ? "고른 글씨" : "다른 후보"}${used ? "" : " · 뺌"}`;
+    const row = document.createElement("div"); row.className = "row";
+    const tg = document.createElement("button"); tg.type = "button"; tg.className = "btn small " + (used ? "quiet" : "accent");
+    tg.textContent = used ? "빼기" : "다시 넣기";
+    if (used && n <= 1) { tg.disabled = true; tg.title = "본보기가 하나뿐이라 뺄 수 없습니다. '고치기'로 손보세요."; }
+    tg.addEventListener("click", () => pcToggle(a, i, !used));
+    const fx = document.createElement("button"); fx.type = "button"; fx.className = "btn small ghost"; fx.textContent = "고치기";
+    fx.disabled = !g;
+    fx.addEventListener("click", () => pcFix(a, i));
+    row.append(tg, fx);
+    card.append(im, sm, row);
+    return card;
+  }));
+  if (n <= 1) $("pc-d-msg").textContent = "본보기가 하나뿐인 조각입니다. 이상하면 '고치기'로 그 글씨를 손보거나, 그 글자를 다시 써서 사진으로 넣으세요.";
+  else $("pc-d-msg").textContent = "";
+}
+async function pcToggle(a, i, use) {
+  if (!pc.s || pc.busy) return;
+  const [p] = aiSlot(a), it = pc.s.items[i];
+  $("pc-d-msg").textContent = use ? "다시 넣는 중입니다…" : "빼는 중입니다…";
+  await pc.s.setUse(i, p, use);
+  const g = pcGlyph(it);
+  if (g) {
+    const skip = new Set(g.aiSkip || []);
+    if (use) skip.delete(p); else skip.add(p);
+    const rec = { ...g };
+    if (skip.size) rec.aiSkip = [...skip].sort(); else delete rec.aiSkip;
+    await putGlyph(rec);
+  }
+  pc.changed.add(a);
+  pcTileMeta(a); pcRenderSources(a); renderPieces();
+  await pcRenderExamples(a);
+  $("pc-d-msg").textContent = (use ? `'${it.char}'를 다시 넣었습니다.` : `'${it.char}'를 이 조각에서 뺐습니다.`) + (col.ai.size ? " 위 '바뀐 조각으로 AI 글자 다시 만들기'를 누르면 이미 만든 AI 글자에도 반영됩니다." : " 'AI로 채우기'를 하면 반영됩니다.");
+}
+function pcFix(a, i) {
+  const it = pc.s.items[i], g = pcGlyph(it);
+  if (!g) return;
+  openEditor(it.char, g, null, { after: async (rec) => {
+    if (!pc.s) return;
+    $("pc-d-msg").textContent = "고친 글씨를 다시 읽는 중입니다…";
+    await pc.s.replace(i, rec.png);
+    hangulParts(it.char).forEach((v, p) => { if (!it.skip.has(p)) pc.changed.add(AI_BASE[p] + v); });
+    for (const k of pc.changed) pcTileMeta(k);
+    pcRenderSources(a); renderPieces();
+    await pcRenderExamples(a);
+    $("pc-d-msg").textContent = `'${it.char}'를 고쳤습니다. 이 글씨가 익히는 조각이 모두 바뀌었습니다.`;
+  } });
+}
+// 바뀐 조각이 들어간 AI 글자를 다시 만든다 (손으로 고친 AI 글자는 그대로)
+async function pcRemake() {
+  if (!pc.s || pc.busy || !pc.changed.size) return;
+  const chars = [...col.ai.values()].filter((g) => !g.orig && hangulParts(g.char).some((v, p) => pc.changed.has(AI_BASE[p] + v))).map((g) => g.char);
+  if (!chars.length) { pc.changed.clear(); renderPieces(); return; }
+  pc.busy = true; pc.stop = false; renderPieces();
+  $("pc-track").hidden = false; $("pc-stop").hidden = false;
+  let done = 0;
+  try {
+    for (let k = 0; k < chars.length; k += 48) {
+      if (pc.stop) break;
+      const part = chars.slice(k, k + 48), pngs = await pc.s.draw(part, pc.t);
+      const recs = part.map((c) => { const o = col.ai.get(c), r = { ...o, png: pngs.get(c), addedAt: Date.now() }; delete r.reviewed; return r; });
+      await tx("glyphs", "readwrite", (st) => { for (const r of recs) st.put(r); });
+      for (const r of recs) col.ai.set(r.char, r);
+      colVersion++;
+      done += part.length;
+      $("pc-bar").style.width = Math.round((done / chars.length) * 100) + "%";
+      pcMsg(`AI 글자를 다시 만드는 중입니다… ${done.toLocaleString("ko-KR")}/${chars.length.toLocaleString("ko-KR")}자`);
+    }
+    if (done === chars.length) pc.changed.clear();
+    for (const a of pc.tiles.keys()) pcTileMeta(a);
+    try { localStorage.removeItem("aiReviewDone"); } catch {}
+    rv.found = null;
+    pcMsg(done === chars.length ? `바뀐 조각이 들어간 AI 글자 ${done.toLocaleString("ko-KR")}자를 다시 만들었습니다. 아래 '자주 쓰는 글자 확인'에서 확인해 주세요.` : `멈췄습니다. ${done.toLocaleString("ko-KR")}자는 다시 만들었습니다.`);
+    document.body.dataset.pcRemade = String(done);
+  } catch (e) {
+    pcMsg(`다시 만들지 못했습니다: ${e.message}`);
+  } finally {
+    pc.busy = false; $("pc-track").hidden = true; $("pc-stop").hidden = true;
+    renderPieces(); renderAll();
+  }
+}
+$("pc-open").addEventListener("click", pcStart);
+$("pc-remake").addEventListener("click", pcRemake);
+$("pc-stop").addEventListener("click", () => { pc.stop = true; pcMsg("멈추는 중입니다…"); });
+$("pc-d-close").addEventListener("click", () => { pc.sel = null; $("pc-detail").hidden = true; for (const b of pc.tiles.values()) b.setAttribute("aria-pressed", "false"); });
+
+// ================= 5단계 ②: 자주 쓰는 글자 확인 (필수) =================
+// 일상 글에서 많이 쓰는 글자(frequent.js) 앞 FREQ_MUST자 가운데 AI가 만든 글자는 한 번씩 눈으로 확인해야 글꼴을 저장할 수 있다.
+// 한 화면에 FQ_PAGE자씩, 이상한 글자는 눌러 고치고 나머지는 '모두 괜찮아요'. 확인한 글자는 reviewed(그림의 지문)를 남긴다.
+const FREQ_MUST = 800; // 일상 글의 99%
+const FQ_PAGE = 40;
+let fqCache = { v: -1 };
+function fqInfo() {
+  if (fqCache.v === colVersion) return fqCache;
+  const top = [...FREQUENT].slice(0, FREQ_MUST), list = [], missing = [];
+  let hand = 0;
+  for (const c of top) {
+    if (col.byChar.has(c)) hand++;
+    else if (col.ai.has(c)) list.push(c);
+    else missing.push(c);
+  }
+  const left = list.filter((c) => !isReviewed(col.ai.get(c)));
+  fqCache = { v: colVersion, list, left, missing, hand };
+  return fqCache;
+}
+// 글꼴 저장 전에 확인할 것이 남았는지 (AI 글자를 쓰지 않으면 없음)
+const fqBlocking = () => col.ai.size > 0 && $("pv-use-ai").checked && fqInfo().left.length > 0;
+function renderFreq() {
+  const { list, left, missing, hand } = fqInfo();
+  $("fq-desc").textContent = `일상 글에서 가장 많이 쓰는 글자 ${FREQ_MUST}자(글의 99%) 중 직접 쓴 ${hand}자를 뺀 AI 글자 ${list.length}자는 꼭 한 번 눈으로 확인해야 글꼴을 저장할 수 있어요. 많이 쓰는 글자부터 ${FQ_PAGE}자씩 보여 줍니다. 이상한 글자는 눌러서 고치고, 나머지가 괜찮으면 아래 단추를 누르세요.`;
+  const done = list.length - left.length;
+  $("fq-bar").style.width = (list.length ? Math.round((done / list.length) * 100) : 0) + "%";
+  $("fq-state").textContent = !col.ai.size ? "아직 AI 글자가 없습니다. 4단계 'AI로 채우기'를 먼저 해 주세요."
+    : left.length ? `${list.length}자 중 ${done}자 확인 (남은 글자 ${left.length}자)` : `자주 쓰는 AI 글자 ${list.length}자를 모두 확인했습니다.`;
+  const page = left.slice(0, FQ_PAGE), grid = $("fq-grid");
+  grid.replaceChildren(...page.map((c) => {
+    const g = col.ai.get(c), b = document.createElement("button");
+    b.type = "button"; b.className = "fq-tile"; b.dataset.ch = c; b.setAttribute("aria-label", `${c} 고치기`);
+    const im = new Image(); im.src = g.png; im.alt = "";
+    const nm = document.createElement("span"); nm.textContent = c;
+    b.append(im, nm);
+    b.addEventListener("click", () => openEditor(c, col.ai.get(c), null, { after: () => renderFreq() }));
+    return b;
+  }));
+  $("fq-row").hidden = !page.length;
+  $("fq-ok-t").textContent = `이 ${page.length}자 모두 괜찮아요`;
+  $("fq-left").textContent = left.length > page.length ? `누르면 다음 ${Math.min(FQ_PAGE, left.length - page.length)}자가 나옵니다.` : "마지막 화면입니다.";
+  $("fq-missing").textContent = missing.length ? `자주 쓰는 글자 중 ${missing.length}자(${missing.slice(0, 12).join(" ")}${missing.length > 12 ? " …" : ""})는 직접 쓴 글자도 AI 글자도 없어 글꼴에 빠집니다. 빠진 조각을 더 써서 넣고 AI로 다시 채우세요.` : "";
+  document.body.dataset.fqLeft = String(left.length);
+}
+$("fq-ok").addEventListener("click", async () => {
+  const page = fqInfo().left.slice(0, FQ_PAGE);
+  if (!page.length) return;
+  const recs = page.map((c) => { const g = col.ai.get(c); return { ...g, reviewed: hash(g.png) }; });
+  await tx("glyphs", "readwrite", (st) => { for (const r of recs) st.put(r); });
+  for (const r of recs) col.ai.set(r.char, r);
+  colVersion++;
+  renderFreq(); renderHome(); renderMust();
+  if (!fqInfo().left.length) $("fq-panel").scrollIntoView({ block: "nearest" });
+});
+// 6단계 저장 단추 위의 안내
+function renderMust() {
+  const block = fqBlocking();
+  $("pv-must").hidden = !block;
+  if (block) $("pv-must-t").textContent = `자주 쓰는 AI 글자 ${fqInfo().left.length}자를 아직 확인하지 않았습니다. 5단계에서 확인해야 저장할 수 있어요.`;
+  $("pv-download").disabled = block;
+}
+$("pv-must-go").addEventListener("click", () => { showTab("review"); $("fq-panel").scrollIntoView({ block: "start" }); });
+
+// ================= 5단계 ④: 모든 글자 한 번에 보기 (최종 검수) =================
+// 글꼴에 들어갈 글자(한글 1만 1,172자 + 영문·숫자·기호)를 한 화면에. 보이는 줄만 그려서 1만 자도 가볍다.
+// '전체'에서 어디까지 내려 봤는지 기억하고, 끝까지 보면 '최종 검수 끝'을 누를 수 있다.
+const av = { filter: "all", list: [], cols: 1, size: 70, raf: 0, all: null, counts: { v: -1 } };
+function avAll() {
+  if (av.all) return av.all;
+  const out = [];
+  for (let x = AI_FIRST; x <= AI_LAST; x++) out.push(String.fromCharCode(x));
+  for (const c of CHARS) if (!isHangulSyllable(c)) out.push(c);
+  return (av.all = out);
+}
+function avGlyph(c) { return col.byChar.has(c) ? pickedGlyph(c) : col.ai.get(c) || null; }
+function avList(f) {
+  const all = avAll();
+  if (f === "ai") return all.filter((c) => !col.byChar.has(c) && col.ai.has(c));
+  if (f === "hand") return all.filter((c) => col.byChar.has(c));
+  if (f === "fixed") return all.filter((c) => { const g = avGlyph(c); return g && g.orig; });
+  if (f === "missing") return all.filter((c) => !avGlyph(c));
+  return all;
+}
+const avSeen = () => { try { return +localStorage.getItem("avSeen") || 0; } catch { return 0; } };
+const avDone = () => { try { return localStorage.getItem("avDone") === "1"; } catch { return false; } };
+function renderAllReview() {
+  av.list = avList(av.filter);
+  avLayout();
+}
+function avLayout() {
+  const sc = $("av-scroll"), w = sc.clientWidth - 12;
+  if (w <= 0) return;
+  av.cols = Math.max(4, Math.floor(w / 66));
+  av.size = Math.floor(w / av.cols);
+  $("av-inner").style.height = Math.ceil(av.list.length / av.cols) * av.size + 12 + "px";
+  avDraw();
+}
+function avDraw() {
+  av.raf = 0;
+  const sc = $("av-scroll"), S = av.size, n = av.list.length;
+  const r0 = Math.max(0, Math.floor(sc.scrollTop / S) - 2), r1 = Math.ceil((sc.scrollTop + sc.clientHeight) / S) + 2;
+  const tiles = [];
+  for (let i = r0 * av.cols; i < Math.min(n, r1 * av.cols); i++) {
+    const c = av.list[i], g = avGlyph(c), b = document.createElement("button");
+    b.type = "button"; b.dataset.ch = c;
+    b.className = "av-tile" + (!g ? " missing" : g.orig ? " fixed" : g.ai ? " ai" : "");
+    b.style.cssText = `left:${6 + (i % av.cols) * S + 2}px;top:${6 + Math.floor(i / av.cols) * S + 2}px;width:${S - 4}px;height:${S - 4}px`;
+    const nm = document.createElement("span"); nm.textContent = c;
+    if (g) { const im = new Image(); im.src = g.png; im.alt = ""; im.loading = "lazy"; b.append(im); b.setAttribute("aria-label", `${c} ${g.ai ? "AI 글자" : "직접 쓴 글자"}, 고치기`); }
+    else { b.disabled = true; b.setAttribute("aria-label", `${c} 없음`); }
+    b.append(nm);
+    tiles.push(b);
+  }
+  $("av-inner").replaceChildren(...tiles);
+  // '전체'를 어디까지 봤는지
+  if (av.filter === "all" && n) {
+    const last = Math.min(n, Math.ceil((sc.scrollTop + sc.clientHeight) / S) * av.cols);
+    if (last > avSeen()) { try { localStorage.setItem("avSeen", String(last)); } catch {} }
+  }
+  avState();
+}
+function avState() {
+  const total = avAll().length, seen = Math.min(total, avSeen()), done = avDone();
+  if (av.counts.v !== colVersion) {
+    av.counts = { v: colVersion, ai: 0, hand: 0, miss: 0 };
+    for (const c of avAll()) { if (col.byChar.has(c)) av.counts.hand++; else if (col.ai.has(c)) av.counts.ai++; else av.counts.miss++; }
+  }
+  const counts = av.counts;
+  $("av-state").textContent = (done ? "최종 검수를 마쳤습니다. " : `'전체'에서 ${seen.toLocaleString("ko-KR")} / ${total.toLocaleString("ko-KR")}자까지 봤어요 (${Math.floor((seen / total) * 100)}%). `) +
+    `직접 쓴 글자 ${counts.hand.toLocaleString("ko-KR")}자 · AI 글자 ${counts.ai.toLocaleString("ko-KR")}자 · 빠진 글자 ${counts.miss.toLocaleString("ko-KR")}자`;
+  $("av-done").disabled = done || seen < total;
+  $("av-done").textContent = done ? "최종 검수 마침" : "최종 검수 끝";
+}
+$("av-scroll").addEventListener("scroll", () => { if (!av.raf) av.raf = requestAnimationFrame(avDraw); });
+$("av-inner").addEventListener("click", (e) => {
+  const b = e.target.closest(".av-tile");
+  if (!b || b.disabled) return;
+  const c = b.dataset.ch, g = avGlyph(c);
+  if (g) openEditor(c, g, null, { after: () => { renderAllReview(); renderFreq(); } });
+});
+for (const b of document.querySelectorAll("[data-av]")) b.addEventListener("click", () => {
+  av.filter = b.dataset.av;
+  for (const o of document.querySelectorAll("[data-av]")) o.setAttribute("aria-pressed", String(o === b));
+  $("av-scroll").scrollTop = 0;
+  renderAllReview();
+});
+$("av-find").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const c = [...e.target.value.trim()][0];
+  let i = c ? av.list.indexOf(c) : -1;
+  if (i < 0 && c && av.filter !== "all") { document.querySelector('[data-av="all"]').click(); i = av.list.indexOf(c); }
+  if (i < 0) return;
+  $("av-scroll").scrollTop = Math.floor(i / av.cols) * av.size;
+  avDraw();
+  const t = document.querySelector(`.av-tile[data-ch="${CSS.escape(c)}"]`);
+  if (t) t.focus({ preventScroll: true });
+});
+$("av-done").addEventListener("click", () => { try { localStorage.setItem("avDone", "1"); } catch {} avState(); renderHome(); });
+window.addEventListener("resize", () => { if (!$("av-scroll").closest("[data-panel]").hidden) avLayout(); });
+function renderReviewTab() { renderPieces(); renderFreq(); renderReviewPanel(); renderAllReview(); }
+
 // ================= 이미 모은 글자를 가운데로 =================
 // 직접 쓴 글자(후보 모두)의 잉크 상자 가운데를 그림 가운데로 옮긴다. 크기는 그대로.
 // 손으로 고친 글자는 그대로 두고, 옮긴 글자는 '처음 자른 모양으로'로 되돌릴 수 있다.
@@ -4141,15 +4892,16 @@ function pageCopies(p) {
 }
 const copiesWritten = () => Math.max(0, ...Array.from({ length: PAGES }, (_, i) => pageCopies(i + 1)));
 // AI 본보기: 고른 후보는 늘, 나머지 후보는 검수에서 이상이 없을 때만(점·칸 선 조각이 있으면 뺀다. 확인한 것은 넣는다)
+// skip: 5단계 '조각 보기'에서 그 자리 조각을 익힐 때 빼기로 한 것
 async function aiTrainRefs() {
   const out = [];
   for (const c of CHARS) {
     if (!isHangulSyllable(c) || !col.byChar.has(c)) continue;
-    const pick = pickedGlyph(c);
-    out.push({ char: c, png: pick.png });
+    const pick = pickedGlyph(c), ref = (g) => ({ char: c, png: g.png, id: g.id, skip: g.aiSkip || [] });
+    out.push(ref(pick));
     for (const g of col.byChar.get(c)) {
       if (g === pick) continue;
-      if (isReviewed(g) || !inspectGlyph(await glyphAlpha(g.png), c, "hand").length) out.push({ char: c, png: g.png });
+      if (isReviewed(g) || !inspectGlyph(await glyphAlpha(g.png), c, "hand").length) out.push(ref(g));
     }
   }
   return out;
@@ -4303,6 +5055,7 @@ const aiStudio = {
   },
 };
 async function startAI() {
+  pcClose(); // 조각 보기가 열려 있으면 닫는다 (일꾼을 함께 쓰지 않게)
   try { localStorage.removeItem("aiReviewDone"); } catch {}
   rv.found = null;
   const { skip } = aiInputs();
@@ -4337,6 +5090,7 @@ async function startAI() {
   await loadCollection();
   renderAll();
   if (err) { aiMsg(`AI 글자를 만들지 못했습니다: ${err.message}. 컴퓨터의 크롬이나 엣지에서 다시 해 보세요.`, "error"); document.body.dataset.aiState = "error"; return; }
+  if (res.t) { try { localStorage.setItem("aiT", String(res.t)); } catch {} } // 조각 보기·다시 만들기에서 같은 굵기로
   aiMsg(res.stopped ? `멈췄습니다. 그때까지 만든 ${res.made.toLocaleString("ko-KR")}자는 저장했습니다.`
     : `AI 글자 ${res.made.toLocaleString("ko-KR")}자를 만들었습니다. '글꼴 만들기'에서 파란 밑줄로 확인할 수 있습니다.`, "ok");
   document.body.dataset.aiState = res.stopped ? "stopped" : "done";
@@ -4636,9 +5390,12 @@ function showTab(name) {
   if (name === "home") renderHome();
   if (name === "form") renderFormThumb();
   if (name === "preview") refreshPreview();
-  if (name === "review") renderReviewPanel();
+  if (name === "review") renderReviewTab();
+  else if (pc.s && !pc.busy) pcClose(); // 다른 단계로 가면 조각 보기를 닫아 메모리를 비운다
+  if (name === "preview") renderMust();
 }
-function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); renderHome(); if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else closeDetail(); } }
+function renderAll() { renderStatus(); renderAIPanel(); renderBackupState(); renderRewrite(); renderHome(); renderMust();
+  if (!document.querySelector('[data-panel="review"]').hidden) { renderFreq(); renderAllReview(); renderPieces(); } if (items.length) renderBatch(); if (detailChar) { if (col.byChar.has(detailChar)) openDetail(detailChar); else closeDetail(); } }
 
 // ================= 옆 창(후보 고르기)과 가운데 창(고치기) =================
 function syncDrawer() {
@@ -4670,7 +5427,10 @@ function nextStep() {
   }
   if (choice > 0) return { tab: "status", filter: "choice", icon: "i-pen", title: `고를 글자 ${choice}자를 골라 주세요`, desc: "같은 글자를 여러 번 쓴 것이 있어요. 가장 마음에 드는 글씨 하나를 고르면 됩니다.", btn: "차례로 고르기" };
   if (!col.ai.size) return { tab: "ai", icon: "i-spark", title: "나머지 한글을 AI로 채워요", desc: "직접 쓴 글씨체로 나머지 한글을 이 컴퓨터 안에서 만듭니다. 20~40분쯤 걸립니다.", btn: "AI로 채우러 가기" };
-  if (!aiReviewDone()) return { tab: "review", icon: "i-search", title: "AI 글자 중 이상한 것만 확인해요", desc: "떨어진 점이나 끊긴 획처럼 이상해 보이는 글자만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 됩니다.", btn: "AI 글자 검수하러 가기" };
+  const fq = fqInfo().left.length;
+  if (fq) return { tab: "review", anchor: "fq-panel", icon: "i-search", title: `자주 쓰는 글자 ${fq}자를 확인해요`, desc: "AI가 만든 글자 중 일상 글에 자주 나오는 것은 꼭 한 번 눈으로 확인해야 글꼴을 저장할 수 있어요. 이상한 것만 눌러 고치고, 나머지는 '모두 괜찮아요'를 누르면 됩니다.", btn: "확인하러 가기" };
+  if (!aiReviewDone()) return { tab: "review", anchor: "rv-panel", icon: "i-search", title: "AI 글자 중 이상한 것만 확인해요", desc: "떨어진 점이나 끊긴 획처럼 이상해 보이는 글자만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 됩니다.", btn: "AI 글자 검수하러 가기" };
+  if (!avDone() && !fontSaved()) return { tab: "review", anchor: "av-panel", icon: "i-search", title: "모든 글자를 한 번 훑어봐요", desc: "글꼴에 들어갈 1만 1천여 자를 한 화면에서 쭉 내려 보며 마지막으로 검수합니다. 바로 저장해도 됩니다.", btn: "최종 검수하러 가기" };
   return { tab: "preview", icon: "i-font", title: fontSaved() ? "글꼴을 다시 저장할 수 있어요" : "글꼴 파일로 저장해요", desc: "문장을 쳐서 미리 보고, 굵기와 크기를 다듬은 뒤 글꼴 파일(.ttf)로 저장합니다.", btn: "글꼴 만들러 가기" };
 }
 function stepStates() {
@@ -4684,8 +5444,9 @@ function stepStates() {
       desc: "같은 글자를 여러 번 썼다면 하나를 고르고, 점이 묻거나 삐뚤어진 글자는 그림판처럼 칸 단위로 고칩니다." },
     { tab: "ai", t: "AI로 채우기", done: col.ai.size > 0, small: col.ai.size ? `AI 글자 ${col.ai.size.toLocaleString("ko-KR")}자` : "나머지 1만 1천 자",
       desc: "쓰지 않은 한글을 AI가 내 글씨체로 만듭니다. 30분쯤 걸리고, 만드는 과정을 화면으로 볼 수 있어요." },
-    { tab: "review", t: "AI 글자 다듬기", done: col.ai.size > 0 && aiReviewDone(), small: col.ai.size && aiReviewDone() ? "검수 마침" : "이상한 것만 확인",
-      desc: "AI 글자 중 점·끊긴 획처럼 이상해 보이는 것만 골라 하나씩 보여 줍니다. 괜찮으면 '이상 없음'만 누르면 돼요." },
+    { tab: "review", t: "AI 글자 다듬기", done: col.ai.size > 0 && !fqInfo().left.length && aiReviewDone(),
+      small: !col.ai.size ? "확인하고 고치기" : fqInfo().left.length ? `자주 쓰는 글자 ${fqInfo().left.length}자 확인` : aiReviewDone() ? (avDone() ? "최종 검수 마침" : "검수 마침") : "이상한 것 확인",
+      desc: "AI가 배운 조각을 보고 고친 뒤, 자주 쓰는 글자는 꼭 확인하고(필수), 이상해 보이는 글자와 모든 글자를 차례로 검수합니다." },
     { tab: "preview", t: "글꼴 만들기", done: fontSaved(), small: fontSaved() ? "저장했어요" : "미리 보고 저장",
       desc: "원하는 문장으로 미리 보고 TTF 글꼴 파일로 저장합니다. 파일을 설치하면 어느 프로그램에서나 쓸 수 있어요." },
   ];
@@ -4756,6 +5517,7 @@ $("next-go").addEventListener("click", () => {
   const n = nextStep();
   showTab(n.tab);
   if (n.filter === "choice") $("go-choice").click();
+  if (n.anchor) $(n.anchor).scrollIntoView({ block: "start" });
 });
 $("brand").addEventListener("click", (e) => { e.preventDefault(); showTab("home"); });
 
@@ -4822,7 +5584,7 @@ $("sample").addEventListener("click", runSample);
 const showPvSize = () => { $("pv-size-val").textContent = $("pv-size").value + "px"; };
 showPvSize();
 $("pv-text").addEventListener("input", schedulePreview);
-$("pv-use-ai").addEventListener("change", refreshPreview);
+$("pv-use-ai").addEventListener("change", () => { refreshPreview(); renderMust(); });
 const showWeight = () => { $("pv-weight-val").textContent = $("pv-weight").value + "%"; $("pv-weight").disabled = !$("pv-even").checked; };
 showWeight();
 $("pv-even").addEventListener("change", () => { showWeight(); refreshPreview(); });

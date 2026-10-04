@@ -68,7 +68,7 @@ await page.evaluate(async () => {
   await tx("glyphs", "readwrite", (g) => { for (const [char, p] of rows) g.add({ char, png: p, page: 0, addedAt: 1, ai: true }); });
   await loadCollection(); renderAll(); showTab("home");
 });
-check(/AI 글자 중 이상한 것만/.test(await page.textContent("#next-title")), "AI 글자가 생기면 다음 할 일은 'AI 글자 다듬기'");
+check(/자주 쓰는 글자 3자를 확인/.test(await page.textContent("#next-title")), `AI 글자가 생기면 다음 할 일은 자주 쓰는 AI 글자(낙·닥·막) 확인 (${await page.textContent("#next-title")})`);
 check(await page.$eval("#tab-review .num", (e) => e.textContent) === "5" && await page.$eval("#tab-preview .num", (e) => e.textContent) === "6", "단계가 6개: 5 AI 글자 다듬기, 6 글꼴 만들기");
 await page.click("#next-go");
 await page.click("#rv-scan");
@@ -115,7 +115,8 @@ await page.waitForFunction(() => document.body.dataset.rvDone === "1");
 check(await page.$eval("#editor", (e) => e.hidden) && await page.isVisible("#rv-done"), "나머지 모두 건너뛰기 (한 번 더 눌러 확인) → 고치기 창이 닫히고 검수 끝");
 await page.click("#rv-done-close");
 await page.click("#tab-home");
-check(/글꼴 파일로 저장/.test(await page.textContent("#next-title")) && await page.$eval("#tab-review", (b) => b.dataset.state) === "done", "검수를 마치면 5단계에 체크, 다음 할 일은 글꼴 만들기");
+check(/모든 글자를 한 번 훑어봐요/.test(await page.textContent("#next-title")) && /최종 검수/.test(await page.textContent("#next-btn")), "검수를 마치면(자주 쓰는 글자도 검수에서 확인됨) 다음 할 일은 모든 글자 최종 검수");
+check(await page.evaluate(() => stepStates().find((s) => s.tab === "review").done), "5단계는 끝난 것으로 셈 (최종 검수는 해도 되고 안 해도 됨)");
 
 // 4) 다시 검사하면 확인한 글자는 나오지 않는다
 await page.click("#tab-review");
