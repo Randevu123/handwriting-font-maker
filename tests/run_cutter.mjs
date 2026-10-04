@@ -81,6 +81,29 @@ for (const pg of RW_PAGES) {
   report(r.onlyGrid, "휜 종이: 어긋난 칸 선·모서리·가운데 점선만 있는 칸은 빈칸");
   report(r.dash && r.giyeok, `휜 종이: 곧은 펜 획 '-'와 'ㄱ'은 남김 (${r.dash}, ${r.giyeok})`);
 }
+// 스캔 앱처럼 칸 선이 펜만큼 진하고, 종이가 휘어 칸 선이 1.2mm 어긋난 칸 (실제 사진)
+// + 세로획을 길게 내려 써서 아래 칸 글씨와 이어진 경우: 칸 선은 지우고, 이 칸 글씨는 살리고, 아래 칸 글씨는 넣지 않는다
+{
+  const r = await page.evaluate(() => {
+    const W = WIN, mm = GPX, m0 = MARGIN * mm, m1 = (MARGIN + L.cell) * mm, o = 1.2 * mm, t = 0.35 * mm;
+    const v = new Uint8Array(W * W).fill(205);
+    const f = (x0, y0, x1, y1) => { for (let y = Math.round(y0); y < Math.round(y1); y++) for (let x = Math.round(x0); x < Math.round(x1); x++) if (x >= 0 && y >= 0 && x < W && y < W) v[y * W + x] = 10; };
+    for (const g of [m0, m1]) { f(g + o, 0, g + o + t, W); f(0, g + o, W, g + o + t); }
+    // 이 칸 글씨: ㅇ 비슷한 네모 + 칸 아래로 길게 내려가 아래 칸 글씨에 닿는 세로획
+    const cx = (m0 + m1) / 2 + o;
+    f(cx - 5 * mm, m0 + o + 4 * mm, cx - 1 * mm, m0 + o + 5 * mm); f(cx - 5 * mm, m0 + o + 9 * mm, cx - 1 * mm, m0 + o + 10 * mm);
+    f(cx - 5 * mm, m0 + o + 4 * mm, cx - 4 * mm, m0 + o + 10 * mm); f(cx - 2 * mm, m0 + o + 4 * mm, cx - 1 * mm, m0 + o + 10 * mm);
+    f(cx + 2 * mm, m0 + o + 2 * mm, cx + 3 * mm, W);
+    // 아래 칸 글씨: 세로획과 이어진 가로획
+    f(cx - 6 * mm, m1 + o + 2.5 * mm, cx + 6 * mm, m1 + o + 3.5 * mm);
+    const out = cutRaw(v, +$("thr").value / 100);
+    let y0 = 1e9, y1 = -1, x0 = 1e9, x1 = -1;
+    for (let i = 0; i < out.a.length; i++) if (out.a[i] > 0.5) { const x = i % out.s, y = (i - x) / out.s; y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+    return { empty: out.empty, w: (x1 - x0 + 1) / mm, h: (y1 - y0 + 1) / mm };
+  });
+  report(!r.empty && r.h > 12, `어긋난 진한 칸 선 + 아래 칸과 이어진 긴 획: 이 칸 글씨를 긴 세로획까지 살림 (높이 ${r.h.toFixed(1)}mm, 예전엔 ㅇ만 6mm)`);
+  report(r.w < 11 && r.h < 18, `칸 선과 아래 칸 글씨는 넣지 않음 (글씨 너비 ${r.w.toFixed(1)}mm, 높이 ${r.h.toFixed(1)}mm)`);
+}
 // 빈 칸에 쓴 글자: 무슨 글자인지 적어야 넣는다
 {
   await upload(["p4-tilted"]);

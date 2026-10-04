@@ -1288,6 +1288,12 @@ const LINE_BAND = 0.55;
 const PRINT_NEAR = 2.5, PRINT_THIN = 0.45, PRINT_DARK = 0.22;
 // 특수문자 이름(옅은 회색 #ababab)은 가장 진한 곳도 종이 밝기의 이 배수보다 밝다 (펜 잉크는 0.3 아래)
 const NAME_DARK = 0.45;
+// 칸 선 맞추기: 종이가 휘면 칸 선이 예상 자리에서 1mm 넘게 벗어난다 (네 모서리로 편 사진은 가운데가 휜 것을 못 편다).
+// 예상 자리 둘레 GRID_SEEK mm 안에서 실제 칸 선(떠 온 그림을 가로지르는 어두운 줄)을 찾아 그만큼 칸을 옮긴다
+const GRID_SEEK = 2.5, GRID_LINE = 0.6, GRID_DARK = 0.55;
+// 긴 획이 칸 선을 넘어 옆 칸 글씨와 이어진 묶음: 묶음 전체로는 이 칸 것이 아니어도,
+// 대부분(SALVAGE_IN)이 이 칸 안에 있고 가운데 쪽에 놓인 큰 덩어리는 이 칸 글씨로 살린다
+const SALVAGE_IN = 0.7, SALVAGE_BIG = 0.25, SALVAGE_EDGE = 0.22;
 
 
 // ---------- 사진 읽기 ----------
@@ -1553,11 +1559,49 @@ function printedLine(list, cnt, W, x0, y0, x1, y1, m0, m1) {
   }
   return false;
 }
-function cutRaw(v, thr) {
+// 실제 칸 선 자리: 예상 자리(want) 둘레에서 떠 온 그림을 가로지르며 어두운 칸이 가장 많은 줄. 못 찾으면 null
+function gridLineAt(v, W, horiz, want, dark) {
+  const seek = Math.round(GRID_SEEK * GPX);
+  let best = -1, bestF = 0;
+  const frac = [];
+  for (let d = -seek; d <= seek; d++) {
+    const p = Math.round(want) + d;
+    if (p < 0 || p >= W) { frac.push(0); continue; }
+    let k = 0;
+    for (let q = 0; q < W; q++) if ((horiz ? v[p * W + q] : v[q * W + p]) < dark) k++;
+    frac.push(k / W);
+    if (k / W > bestF) { bestF = k / W; best = d; }
+  }
+  if (bestF < GRID_LINE) return null;
+  // 선 굵기만큼 이어진 어두운 줄들의 가운데
+  let lo = best, hi = best;
+  while (lo - 1 >= -seek && frac[lo - 1 + seek] >= bestF * 0.8) lo--;
+  while (hi + 1 <= seek && frac[hi + 1 + seek] >= bestF * 0.8) hi++;
+  return want + (lo + hi) / 2;
+}
+// 칸 선이 예상 자리와 어긋난 만큼 (가로 dx, 세로 dy 픽셀)
+function gridShift(v, W, paper) {
+  const m0 = MARGIN * GPX, m1 = (MARGIN + L.cell) * GPX, dark = paper * GRID_DARK;
+  const axis = (horiz) => {
+    const a = gridLineAt(v, W, horiz, m0, dark), b = gridLineAt(v, W, horiz, m1, dark);
+    if (a != null && b != null && Math.abs((b - a) - (m1 - m0)) <= 0.6 * GPX) return Math.round(((a - m0) + (b - m1)) / 2);
+    if (a != null && b != null) return 0; // 두 선 사이가 칸 크기와 다르면 둘 중 하나는 펜 획이다
+    return a != null ? Math.round(a - m0) : b != null ? Math.round(b - m1) : 0;
+  };
+  return [axis(false), axis(true)];
+}
+function cutRaw(v0, thr) {
   const W = WIN, n = W * W, hist = new Uint32Array(256);
-  for (let i = 0; i < n; i++) hist[v[i]]++;
+  for (let i = 0; i < n; i++) hist[v0[i]]++;
   let acc = 0, paper = 255;
   for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc >= n * 0.9) { paper = Math.max(t, 60); break; } }
+  // 실제 칸 선에 맞춰 떠 온 그림을 옮긴다 (밖으로 나간 자리는 종이 바탕)
+  const [dx, dy] = gridShift(v0, W, paper);
+  let v = v0;
+  if (dx || dy) {
+    v = new Uint8ClampedArray(n).fill(paper);
+    for (let y = 0; y < W; y++) { const sy = y + dy; if (sy < 0 || sy >= W) continue; for (let x = 0; x < W; x++) { const sx = x + dx; if (sx >= 0 && sx < W) v[y * W + x] = v0[sy * W + sx]; } }
+  }
   const hi = paper * thr, lo = paper * (thr - 0.25), a = new Float32Array(n);
   for (let i = 0; i < n; i++) a[i] = Math.min(1, Math.max(0, (hi - v[i]) / (hi - lo)));
 
@@ -1574,11 +1618,11 @@ function cutRaw(v, thr) {
   const labelW = m0 + LABEL_ZONE.w * GPX, labelH = m0 + LABEL_ZONE.h * GPX;
   for (let s0 = 0; s0 < n; s0++) {
     if (a[s0] <= 0.3 || seen[s0] || isBand[s0]) continue;
-    let sp = 0, cnt = 0, inside = 0, x0 = W, y0 = W, x1 = 0, y1 = 0, edge = false;
+    let sp = 0, cnt = 0, inside = 0, x0 = W, y0 = W, x1 = 0, y1 = 0, edge = false, sx = 0, sy = 0;
     stack[sp++] = s0; seen[s0] = 1;
     while (sp) {
       const p = stack[--sp], x = p % W, y = (p - x) / W;
-      list[cnt++] = p;
+      list[cnt++] = p; sx += x; sy += y;
       if (inCell(x, y)) inside++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (x === 0 || y === 0 || x === W - 1 || y === W - 1) edge = true;
@@ -1597,7 +1641,7 @@ function cutRaw(v, thr) {
     // 칸 윗줄의 옅은 글씨: 특수문자 이름(소괄호 안, sheet.js가 옅은 회색으로 찍음). 펜 잉크는 이보다 훨씬 진하다
     const name = y1 < m0 + LABEL_ZONE.h * GPX && y0 >= m0 - band && x0 >= m0 - band && darkest >= paper * NAME_DARK;
     const pl = cnt >= 6 && !label && !name && darkest >= paper * PRINT_DARK && printedLine(list, cnt, W, x0, y0, x1, y1, m0, m1);
-    comps.push({ cnt, inside, edge, ok: cnt >= 6 && !label && !name && !pl, up: id });
+    comps.push({ cnt, inside, edge, cx: sx / cnt, cy: sy / cnt, ok: cnt >= 6 && !label && !name && !pl, up: id });
     for (let t = 0; t < cnt; t++) comp[list[t]] = id;
   }
   // 칸 선을 사이에 두고 마주 보는 덩어리는 선에 끊긴 한 획이므로 한 묶음으로 본다
@@ -1619,7 +1663,15 @@ function cutRaw(v, thr) {
     g.cnt += c.cnt; g.inside += c.inside; g.edge = g.edge || c.edge;
     group.set(r, g);
   });
-  const mine = comps.map((c, i) => { if (!c.ok) return false; const g = group.get(root(i)); return g.inside / g.cnt >= (g.edge ? 0.8 : 0.5); });
+  // 여러 칸에 걸친 묶음(길게 내려 쓴 획이 아래 칸 글씨와 이어진 것 등)에서는 이 칸 몸통만 살린다:
+  // 덩어리 자체가 대부분 칸 안에 있고, 칸 가장자리가 아니라 가운데 쪽에 있고, 이 칸 덩어리 중 큰 편이어야 한다
+  // (옆 칸 글씨가 넘어온 조각은 칸 가장자리에 붙어 있다)
+  const passes = (i) => { const g = group.get(root(i)); return g.inside / g.cnt >= (g.edge ? 0.8 : 0.5); };
+  const own = (c) => c.inside / c.cnt >= SALVAGE_IN;
+  const big = Math.max(0, ...comps.filter((c) => c.ok && own(c)).map((c) => c.cnt));
+  const edgeIn = SALVAGE_EDGE * (m1 - m0);
+  const central = (c) => c.cx > m0 + edgeIn && c.cx < m1 - edgeIn && c.cy > m0 + edgeIn && c.cy < m1 - edgeIn;
+  const mine = comps.map((c, i) => c.ok && (passes(i) || (own(c) && central(c) && c.cnt >= SALVAGE_BIG * big)));
   for (let i = 0; i < n; i++) if (comp[i] >= 0 && mine[comp[i]]) keep[i] = 1;
   // 칸 선을 가로지르는 획: 선 양쪽에 남긴 잉크가 있으면 선 자리도 이어 준다
   const bandPx = Math.ceil(band) + 1;
