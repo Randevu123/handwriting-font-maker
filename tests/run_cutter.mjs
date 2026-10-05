@@ -104,6 +104,31 @@ for (const pg of RW_PAGES) {
   report(!r.empty && r.h > 12, `어긋난 진한 칸 선 + 아래 칸과 이어진 긴 획: 이 칸 글씨를 긴 세로획까지 살림 (높이 ${r.h.toFixed(1)}mm, 예전엔 ㅇ만 6mm)`);
   report(r.w < 11 && r.h < 18, `칸 선과 아래 칸 글씨는 넣지 않음 (글씨 너비 ${r.w.toFixed(1)}mm, 높이 ${r.h.toFixed(1)}mm)`);
 }
+// 옆 칸 글씨의 긴 획이 넘어와 이 칸 글씨에 닿은 경우: 칸 밖에서 멀리(2.5mm 넘게) 뻗은 조각은 넣지 않고,
+// 칸 선을 조금(1mm) 넘었다 끝나는 이 칸 획 끝은 살린다
+{
+  const r = await page.evaluate(() => {
+    const W = WIN, mm = GPX, m0 = MARGIN * mm, m1 = (MARGIN + L.cell) * mm;
+    const run = (extra) => {
+      const v = new Uint8Array(W * W).fill(205);
+      const f = (x0, y0, x1, y1) => { for (let y = Math.round(y0); y < Math.round(y1); y++) for (let x = Math.round(x0); x < Math.round(x1); x++) if (x >= 0 && y >= 0 && x < W && y < W) v[y * W + x] = 10; };
+      const cy = (m0 + m1) / 2;
+      f(m0 + 4 * mm, cy - 0.5 * mm, m1 - 4 * mm, cy + 0.5 * mm); f((m0 + m1) / 2, m0 + 4 * mm, (m0 + m1) / 2 + 1 * mm, m1 - 4 * mm);
+      extra(f, cy);
+      const out = cutRaw(v, +$("thr").value / 100);
+      let x0 = 1e9, x1 = -1;
+      for (let i = 0; i < out.a.length; i++) if (out.a[i] > 0.5) { const x = i % out.s; x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+      return (x1 - x0 + 1) / mm;
+    };
+    // 왼쪽 칸에서 넘어온 긴 가로획: 칸 밖 4mm부터 이 칸 글씨까지
+    const far = run((f, cy) => f(m0 - 4 * mm, cy - 0.5 * mm, m0 + 4 * mm, cy + 0.5 * mm));
+    // 이 칸 가로획이 칸 선을 1mm 넘어 끝남
+    const tip = run((f, cy) => f(m0 - 1 * mm, cy - 0.5 * mm, m0 + 4 * mm, cy + 0.5 * mm));
+    return { far, tip };
+  });
+  report(r.far < 14.2, `옆 칸에서 넘어온 긴 획은 칸 선에서 끊음 (너비 ${r.far.toFixed(1)}mm, 칸 선 안쪽만이면 13.5mm)`);
+  report(r.tip > 14.6, `칸 선을 1mm 넘은 이 칸 획 끝은 살림 (너비 ${r.tip.toFixed(1)}mm, 다 살리면 15mm)`);
+}
 // 빈 칸에 쓴 글자: 무슨 글자인지 적어야 넣는다
 {
   await upload(["p4-tilted"]);

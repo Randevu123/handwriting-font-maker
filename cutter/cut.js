@@ -34,6 +34,8 @@ const GRID_SEEK = 2.5, GRID_LINE = 0.6, GRID_DARK = 0.55;
 // 긴 획이 칸 선을 넘어 옆 칸 글씨와 이어진 묶음: 묶음 전체로는 이 칸 것이 아니어도,
 // 대부분(SALVAGE_IN)이 이 칸 안에 있고 가운데 쪽에 놓인 큰 덩어리는 이 칸 글씨로 살린다
 const SALVAGE_IN = 0.7, SALVAGE_BIG = 0.25, SALVAGE_EDGE = 0.22;
+// 칸 밖에만 있는 획 조각은 칸 선에서 이만큼(mm) 안에서 끝나야 이 칸 획 끝으로 본다. 더 멀리 뻗은 것은 옆 칸 글씨의 긴 획이 넘어온 것
+const OVER_MAX = 2.5;
 
 
 // ---------- 사진 읽기 ----------
@@ -381,7 +383,7 @@ function cutRaw(v0, thr) {
     // 칸 윗줄의 옅은 글씨: 특수문자 이름(소괄호 안, sheet.js가 옅은 회색으로 찍음). 펜 잉크는 이보다 훨씬 진하다
     const name = y1 < m0 + LABEL_ZONE.h * GPX && y0 >= m0 - band && x0 >= m0 - band && darkest >= paper * NAME_DARK;
     const pl = cnt >= 6 && !label && !name && darkest >= paper * PRINT_DARK && printedLine(list, cnt, W, x0, y0, x1, y1, m0, m1);
-    comps.push({ cnt, inside, edge, cx: sx / cnt, cy: sy / cnt, ok: cnt >= 6 && !label && !name && !pl, up: id });
+    comps.push({ cnt, inside, edge, cx: sx / cnt, cy: sy / cnt, far: Math.max(m0 - x0, m0 - y0, x1 - m1, y1 - m1), ok: cnt >= 6 && !label && !name && !pl, up: id });
     for (let t = 0; t < cnt; t++) comp[list[t]] = id;
   }
   // 칸 선을 사이에 두고 마주 보는 덩어리는 선에 끊긴 한 획이므로 한 묶음으로 본다
@@ -411,7 +413,11 @@ function cutRaw(v0, thr) {
   const big = Math.max(0, ...comps.filter((c) => c.ok && own(c)).map((c) => c.cnt));
   const edgeIn = SALVAGE_EDGE * (m1 - m0);
   const central = (c) => c.cx > m0 + edgeIn && c.cx < m1 - edgeIn && c.cy > m0 + edgeIn && c.cy < m1 - edgeIn;
-  const mine = comps.map((c, i) => c.ok && (passes(i) || (own(c) && central(c) && c.cnt >= SALVAGE_BIG * big)));
+  // 칸 밖에만 있으면서 칸 선에서 멀리(OVER_MAX 넘게, 또는 떠 온 그림 끝까지) 뻗은 덩어리: 옆 칸까지 길게 이어진 획.
+  // 이 칸 획이 내려간 것이든 옆 칸 획이 넘어온 것이든 옆 칸 글씨와 섞이므로 칸 선에서 끊는다
+  // (칸 선을 조금 넘었다가 끝나는 획 끝은 그대로 살린다)
+  const runaway = (c) => c.inside <= 0.02 * c.cnt && (c.edge || c.far > OVER_MAX * GPX);
+  const mine = comps.map((c, i) => c.ok && ((passes(i) && !runaway(c)) || (own(c) && central(c) && c.cnt >= SALVAGE_BIG * big)));
   for (let i = 0; i < n; i++) if (comp[i] >= 0 && mine[comp[i]]) keep[i] = 1;
   // 칸 선을 가로지르는 획: 선 양쪽에 남긴 잉크가 있으면 선 자리도 이어 준다
   const bandPx = Math.ceil(band) + 1;
